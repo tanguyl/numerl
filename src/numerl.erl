@@ -2,20 +2,19 @@
 -on_load(init/0).
 -export([ eval/1, eye/1, zeros/2, equals/2, add/2, sub/2,mult/2, divide/2, matrix/1, rnd_matrix/1, get/3, at/2, mtfli/1, mtfl/1, row/2, col/2, transpose/1, inv/1, nrm2/1, vec_dot/2, dot/2]).
 
-%Matrices are represented as such:
-%-record(matrix, {n_rows, n_cols, bin}).
+
+-record(matrix, {
+    n_rows :: non_neg_integer(),
+    n_cols :: non_neg_integer(),
+    bin    :: binary()
+}).
+
+-opaque m() :: #matrix{}.
+-export_type([m/0]).
+
 
 init()->
-  Dir = case code:priv_dir(numerl) of
-              {error, bad_name} ->
-                  filename:join(
-                    filename:dirname(
-                      filename:dirname(
-                        code:which(?MODULE))), "priv");
-              D -> D
-          end,
-    SoName = filename:join(Dir, atom_to_list(?MODULE)),
-    erlang:load_nif(SoName, 0).
+    ok.
 
 %Creates a random matrix.
 rnd_matrix(N)->
@@ -29,15 +28,54 @@ eval([L,O,R|T])->
 eval([Res])->
     Res.
 
-%%Creates a matrix.
-%List: List of doubles, of length N.
-%Return: a matrix of dimension MxN, containing the data.
-matrix(_) ->
-    nif_not_loaded.
 
-%%Returns the Nth value contained within Matrix.
-at(_Matrix,_Nth)->
-    nif_not_loaded.
+-doc """
+Creates an `n_rows` by `n_rows` row-major matrix from a list of equal-length number rows.
+Raises `badarg` if rows have unequal lengths or contain non-numeric values.
+""".
+-spec matrix([[number()]]) -> m().
+
+matrix([]) ->
+    #matrix{n_rows = 0, n_cols = 0, bin = <<>>};
+matrix([FirstRow | _] = Rows) ->
+    N = length(FirstRow),
+    M = length(Rows),
+
+    case
+        lists:all( fun(Row)-> length(Row) =:= N end, Rows)
+    of
+        true ->
+            Binary = << <<(float(Elem)):64/float-native>> || Row <- Rows, Elem <- Row >>,
+            #matrix{n_rows = M,n_cols = N, bin = Binary};
+        false ->
+            erlang:error(badarg)
+    end.
+
+
+
+-doc """
+From matrix M, retreive the element at J'th column of the I'th row; 1-based.
+""".
+-spec get(pos_integer(), pos_integer(), m()) -> float().
+get(I, J, #matrix{n_cols = NCols}=Matrix) ->
+    at(Matrix, (I-1)*NCols + J).
+
+
+-doc """
+From matrix Matrix, retreive the N'th element of its binary.
+Legacy: at(#matrix, number) is supported; thought at(number, #matrix) will be the future way to handle it.
+""".
+-spec at(m(), pos_integer()) -> float().
+at(N, #matrix{}=M) when is_integer(N) ->
+    at(M,N);
+at(#matrix{bin = Binary}, N) when   is_integer(N),
+                                    N > 0,
+                                    N =< byte_size(Binary) div 8 ->
+    <<_:((N-1)*8)/binary, Value:64/float-native, _/binary>> = Binary,
+    Value;
+at(_,_)->
+    erlang:error(badarg).
+
 
 %%Returns the matrix as a flattened list of ints.
 mtfli(_mtrix)->
@@ -47,11 +85,7 @@ mtfli(_mtrix)->
 mtfl(_mtrix)->
     nif_not_loaded.
 
-%%Returns a value from a matrix.
-get(_,_,_) ->
-    nif_not_loaded.
-
-%%Returns requested row. 
+%%Returns requested row.
 row(_,_) ->
     nif_not_loaded.
 
@@ -122,7 +156,7 @@ nrm2(_)->
 vec_dot(_, _)->
     nif_not_loaded.
 
-% dgemm: A dot B 
+% dgemm: A dot B
 % Arguments: Matrix A, Matrix B.
 %   alpha, beta: numbers (float or ints) used as doubles.
 %   A,B,C: matrices.
