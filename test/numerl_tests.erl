@@ -23,8 +23,8 @@
 matrix_test() ->
     M0 = [[1.0, 0.0], [0.0, 1.0]],
     _ = numerl:matrix(M0),
-    ?assertError(badarg, numerl:matrix([[1.0], [1.0, 2.0]])),
-    ?assertError(badarg, numerl:matrix([[1.0, abc]])).
+    ?assertError(badarg, numerl:matrix([[1.0], [1.0, 2.0]])),   % Matrix with mismatched dimensions.
+    ?assertError(badarg, numerl:matrix([[1.0, abc]])).          % Matrix with non number elements.
 
 get_test() ->
     %Testing access on square matrix
@@ -47,40 +47,44 @@ at_test()->
     2.0 = numerl:at(numerl:matrix([[2,3,4]]), 1),
     3.0 = numerl:at(2, numerl:matrix([[2,3,4]])).
 
-%mtfli_test()->
-%    [1,2,3] = numerl:mtfli(numerl:matrix([[1.1, 2.9, 3]])).
+mtfli_test()->
+    [1,2,3] = numerl:mtfli(numerl:matrix([[1.1, 2.9, 3]])),
+    [1,2,3] = numerl:mtil(numerl:matrix([[1.1, 2.9, 3]])).
+
+mtfl_test()->
+    [1.1,2.1,3.4] = numerl:mtfl(numerl:matrix([[1.1, 2.1, 3.4]])).
+
+
+row_test() ->
+    M0 = [[1.0, 2.0], [3.0, 4.0]],
+    R0 = [[3.0, 4.0]],
+    CM0 = numerl:matrix(M0),
+    CR0 = numerl:matrix(R0),
+    true = numerl:equals(CR0, numerl:row(2, CM0)).
+
+
+col_test() ->
+    M0 = [[1.0, 2.0], [3.0, 4.0]],
+    C0 = [[2.0], [4.0]],
+    CM0 = numerl:matrix(M0),
+    CC0 = numerl:matrix(C0),
+    true = numerl:equals(CC0, numerl:col(2, CM0)).
+
+
+equal_test() ->
+    M0 = [[1.0, 2.0], [3.0, 4.0]],
+    M1 = [[1.0, 2.0]],
+    M2 = [[1.0], [2.0]],
+    CM0 = numerl:matrix(M0),
+    CM1 = numerl:matrix(M1),
+    CM2 = numerl:matrix(M2),
+    true = numerl:equals(CM1, CM1),
+    true = numerl:equals(CM0, CM0),
+    false = numerl:equals(CM1, CM2),
+    false = numerl:equals(CM0, CM2),
+    false = numerl:equals(CM0, CM1),
+    false = numerl:equals(CM0,1).
 %
-%mtfl_test()->
-%    [1.1,2.1,3.4] = numerl:mtfl(numerl:matrix([[1.1, 2.1, 3.4]])).
-%
-%equal_test() ->
-%    M0 = [[1.0, 2.0], [3.0, 4.0]],
-%    M1 = [[1.0, 2.0]],
-%    M2 = [[1.0], [2.0]],
-%    CM0 = numerl:matrix(M0),
-%    CM1 = numerl:matrix(M1),
-%    CM2 = numerl:matrix(M2),
-%    true = numerl:equals(CM1, CM1),
-%    true = numerl:equals(CM0, CM0),
-%    false = numerl:equals(CM1, CM2),
-%    false = numerl:equals(CM0, CM2),
-%    false = numerl:equals(CM0, CM1),
-%    false = numerl:equals(CM0,1).
-%
-%row_test() ->
-%    M0 = [[1.0, 2.0], [3.0, 4.0]],
-%    R0 = [[3.0, 4.0]],
-%    CM0 = numerl:matrix(M0),
-%    CR0 = numerl:matrix(R0),
-%    true = numerl:equals(CR0, numerl:row(2, CM0)).
-%
-%
-%col_test() ->
-%    M0 = [[1.0, 2.0], [3.0, 4.0]],
-%    C0 = [[2.0], [4.0]],
-%    CM0 = numerl:matrix(M0),
-%    CC0 = numerl:matrix(C0),
-%    true = numerl:equals(CC0, numerl:col(2, CM0)).
 %
 %
 %zero_test() ->

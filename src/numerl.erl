@@ -1,6 +1,6 @@
 -module(numerl).
 -on_load(init/0).
--export([ eval/1, eye/1, zeros/2, equals/2, add/2, sub/2,mult/2, divide/2, matrix/1, rnd_matrix/1, get/3, at/2, mtfli/1, mtfl/1, row/2, col/2, transpose/1, inv/1, nrm2/1, vec_dot/2, dot/2]).
+-export([ eval/1, eye/1, zeros/2, equals/2, add/2, sub/2,mult/2, divide/2, matrix/1, rnd_matrix/1, get/3, at/2, mtfli/1, mtil/1, mtfl/1, row/2, col/2, transpose/1, inv/1, nrm2/1, vec_dot/2, dot/2]).
 
 
 -record(matrix, {
@@ -77,27 +77,55 @@ at(_,_)->
     erlang:error(badarg).
 
 
-%%Returns the matrix as a flattened list of ints.
-mtfli(_mtrix)->
-    nif_not_loaded.
+-doc """
+Matrix To Int List (mtil, mtfli): convert a matrix to a flattened list of integers.
+""".
+-spec mtfli(m()) -> [integer()].
+mtfli(#matrix{}=Matrix)->mtil(Matrix).
 
-%%Returns the matrix as a flattened list of doubles.
-mtfl(_mtrix)->
-    nif_not_loaded.
-
-%%Returns requested row.
-row(_,_) ->
-    nif_not_loaded.
+-spec mtil(m()) -> [integer()].
+mtil(#matrix{bin = Binary})->
+    [floor(Value) || <<Value : 64/float-native>> <= Binary].
 
 
-%%Returns requested col.
-col(_,_) ->
-    nif_not_loaded.
+-doc """
+Matrix To Float List (mtfl): convert a matrix to a flattened list of doubles.
+""".
+-spec mtfl(m()) -> [float()].
+mtfl(#matrix{bin = Binary})->
+    [Value || <<Value : 64/float-native>> <= Binary].
 
+
+-doc """
+Returns as a matrix, the N'th row (1-based) of a matrix.
+""".
+-spec row(pos_integer(), m()) -> m().
+row(N, #matrix{n_cols = NCols, n_rows = NRows, bin = Binary}) when N > 0, N =< NRows ->
+    RowBytes = NCols*8,
+    RowBinary = binary:part(Binary, (N-1)*RowBytes, RowBytes),
+    #matrix{n_cols = NCols, n_rows = 1,  bin = RowBinary};
+row(_,_)->
+    erlang:error(badarg).
+
+
+-doc """
+Returns as a matrix, the N'th column (1-based) of a matrix.
+""".
+-spec col(pos_integer(), m()) -> m().
+col(N,#matrix{n_cols = NCols, n_rows = NRows, bin = Binary}) when N > 0, N =< NCols ->
+    ColOffset = (NCols - 1) * 8,
+    RowBytes = NRows * 8,
+    ColBinary =   << <<(binary:part(Binary, RowIdx * RowBytes + ColOffset, 8))/binary>>|| RowIdx <- lists:seq(0, NRows - 1) >>,
+    #matrix{n_cols = 1, n_rows = NRows, bin = ColBinary};
+col(_,_)->
+    erlang:error(badarg).
 
 %%Equality test between matrixes.
-equals(_, _) ->
-    nif_not_loaded.
+equals(#matrix{n_cols = NC1, n_rows = NR1, bin = Bin1}, #matrix{n_cols = NC2, n_rows = NR2, bin = Bin2})
+when NC1 =:= NC2, NR1 =:= NR2, Bin1 =:= Bin2 ->
+    true;
+equals(_,_)->
+    false.
 
 
 %%Addition of matrix.
