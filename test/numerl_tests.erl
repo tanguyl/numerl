@@ -100,22 +100,22 @@ equal_test() ->
 %    M0 = numerl:get(4,4,CM0).
 %
 %
-%add_test()->
-%     CM0 = numerl:matrix([[1, 2], [3, 4]]),
-%     CM1 = numerl:matrix([[2, 4], [6, 8]]),
-%     CM3 = numerl:matrix([[2, 3], [4, 5]]),
-%     true = numerl:equals(CM1, numerl:add(CM0, CM0)),
-%     true = numerl:equals(CM3, numerl:add(CM0,1)).
-%
-%
-%sub_test()->
-%     CM0 = numerl:matrix([[1, 2], [3, 4]]),
-%     CM1 = numerl:matrix([[2, 4], [6, 8]]),
-%     CM3 = numerl:matrix([[-1, -2], [-3, -4]]),
-%     CM4 = numerl:matrix([[0, 1], [2, 3]]),
-%     true = numerl:equals(CM3, numerl:sub(CM0, CM1)),
-%     true = numerl:equals(CM4, numerl:sub(CM0,1)).
-%
+add_test()->
+     CM0 = numerl:matrix([[1, 2], [3, 4]]),
+     CM1 = numerl:matrix([[2, 4], [6, 8]]),
+     CM3 = numerl:matrix([[2, 3], [4, 5]]),
+     true = numerl:equals(CM1, numerl:add(CM0, CM0)),
+     true = numerl:equals(CM3, numerl:add(CM0,1)).
+
+
+sub_test()->
+     CM0 = numerl:matrix([[1, 2], [3, 4]]),
+     CM1 = numerl:matrix([[2, 4], [6, 8]]),
+     CM3 = numerl:matrix([[-1, -2], [-3, -4]]),
+     CM4 = numerl:matrix([[0, 1], [2, 3]]),
+     true = numerl:equals(CM3, numerl:sub(CM0, CM1)),
+     true = numerl:equals(CM4, numerl:sub(CM0,1)).
+
 %mult_test()->
 %    CM0 = numerl:matrix([[1, 2], [3, 4]]),
 %    CM1 = numerl:matrix([[2, 4], [6, 8]]),
@@ -124,29 +124,29 @@ equal_test() ->
 %    true = numerl:equals(CM3, numerl:mult(CM0, CM1)),
 %    true = numerl:equals(CM4, numerl:mult(CM0,2)).
 %
-%divide_test()->
-%    CM0 = numerl:matrix([[1, 2], [3, 4]]),
-%    CM1 = numerl:matrix([[2, 4], [6, 8]]),
-%    CM3 = numerl:matrix([[0.5, 0.5], [0.5, 0.5]]),
-%    CM4 = numerl:matrix([[0.5, 1], [1.5, 2]]),
-%    true = numerl:equals(CM3, numerl:divide(CM0, CM1)),
-%    true = numerl:equals(CM4, numerl:divide(CM0,2)),
-%    badarg_error =
-%    try
-%        numerl:divide(numerl:matrix([[1]]), 0),
-%        no_error
-%    catch
-%        error:badarg -> badarg_error
-%    end,
-%    badarg_error =
-%    try
-%        numerl:divide(numerl:matrix([[1],[2]]), numerl:matrix([[1],[0]])),
-%        no_error
-%    catch
-%        error:badarg -> badarg_error
-%    end.
-%
-%
+divide_test()->
+    CM0 = numerl:matrix([[1, 2], [3, 4]]),
+    CM1 = numerl:matrix([[2, 4], [6, 8]]),
+    CM3 = numerl:matrix([[0.5, 0.5], [0.5, 0.5]]),
+    CM4 = numerl:matrix([[0.5, 1], [1.5, 2]]),
+    true = numerl:equals(CM3, numerl:divide(CM0, CM1)),
+    true = numerl:equals(CM4, numerl:divide(CM0,2)),
+    badarith =
+    try
+        numerl:divide(numerl:matrix([[1]]), 0),
+        no_error
+    catch
+        error:badarith -> badarith
+    end,
+    badarith =
+    try
+        numerl:divide(numerl:matrix([[1],[2]]), numerl:matrix([[1],[0]])),
+        no_error
+    catch
+        error:badarith -> badarith
+    end.
+
+
 %tr_test() ->
 %    CM0 = numerl:eye(2),
 %    CM0 = numerl:transpose(CM0),
