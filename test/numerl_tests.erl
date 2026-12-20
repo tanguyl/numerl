@@ -84,22 +84,21 @@ equal_test() ->
     false = numerl:equals(CM0, CM2),
     false = numerl:equals(CM0, CM1),
     false = numerl:equals(CM0,1).
-%
-%
-%
-%zero_test() ->
-%    CM0 = numerl:zeros(1,5),
-%    0.0 = numerl:get(1, 5, CM0).
-%
-%eye_test() ->
-%    CM0 = numerl:eye(5),
-%    M0 = numerl:get(5,5,CM0),
-%    M0 = 1.0,
-%    M0 = numerl:get(1,1,CM0),
-%    M0 = numerl:get(2,2,CM0),
-%    M0 = numerl:get(4,4,CM0).
-%
-%
+
+
+zero_test() ->
+    CM0 = numerl:zeros(1,5),
+    +0.0 = numerl:get(1, 5, CM0).
+
+eye_test() ->
+    CM0 = numerl:eye(5),
+    M0 = numerl:get(5,5,CM0),
+    M0 = 1.0,
+    M0 = numerl:get(1,1,CM0),
+    M0 = numerl:get(2,2,CM0),
+    M0 = numerl:get(4,4,CM0).
+
+
 add_test()->
      CM0 = numerl:matrix([[1, 2], [3, 4]]),
      CM1 = numerl:matrix([[2, 4], [6, 8]]),
@@ -116,14 +115,14 @@ sub_test()->
      true = numerl:equals(CM3, numerl:sub(CM0, CM1)),
      true = numerl:equals(CM4, numerl:sub(CM0,1)).
 
-%mult_test()->
-%    CM0 = numerl:matrix([[1, 2], [3, 4]]),
-%    CM1 = numerl:matrix([[2, 4], [6, 8]]),
-%    CM3 = numerl:matrix([[2, 8], [18, 32]]),
-%    CM4 = numerl:matrix([[2, 4], [6, 8]]),
-%    true = numerl:equals(CM3, numerl:mult(CM0, CM1)),
-%    true = numerl:equals(CM4, numerl:mult(CM0,2)).
-%
+mult_test()->
+    CM0 = numerl:matrix([[1, 2], [3, 4]]),
+    CM1 = numerl:matrix([[2, 4], [6, 8]]),
+    CM3 = numerl:matrix([[2, 8], [18, 32]]),
+    CM4 = numerl:matrix([[2, 4], [6, 8]]),
+    true = numerl:equals(CM3, numerl:mult(CM0, CM1)),
+    true = numerl:equals(CM4, numerl:mult(CM0,2)).
+
 divide_test()->
     CM0 = numerl:matrix([[1, 2], [3, 4]]),
     CM1 = numerl:matrix([[2, 4], [6, 8]]),
@@ -146,16 +145,27 @@ divide_test()->
         error:badarith -> badarith
     end.
 
+transpose_test() ->
+    CM0 = numerl:matrix([[1,2],[3,4]]),
+    CM1 = numerl:matrix([[1,3],[2,4]]),
+    CM2 = numerl:matrix([[1,2]]),
+    CM3 = numerl:matrix([[1],[2]]),
 
-%tr_test() ->
-%    CM0 = numerl:eye(2),
-%    CM0 = numerl:transpose(CM0),
-%    CM1 = numerl:matrix([[1.0, 2.0],[3.0, 4.0]]),
-%    CM2 = numerl:matrix([[1.0, 3.0], [2.0, 4.0]]),
-%    CM3 = numerl:matrix([[1.0, 2.0]]),
-%    true = numerl:equals(CM3, numerl:transpose(numerl:matrix([[1.0], [2.0]]))),
-%    CM1 = numerl:transpose(CM2).
-%
+    numerl:equals(CM1, numerl:transpose(CM0)),
+    numerl:equals(CM0, numerl:transpose(CM1)),
+    numerl:equals(CM2, numerl:transpose(CM3)),
+    numerl:equals(CM3, numerl:transpose(CM2)).
+
+
+tr_test() ->
+    CM0 = numerl:eye(2),
+    CM0 = numerl:transpose(CM0),
+    CM1 = numerl:matrix([[1.0, 2.0],[3.0, 4.0]]),
+    CM2 = numerl:matrix([[1.0, 3.0], [2.0, 4.0]]),
+    CM3 = numerl:matrix([[1.0, 2.0]]),
+    true = numerl:equals(CM3, numerl:transpose(numerl:matrix([[1.0], [2.0]]))),
+    CM1 = numerl:transpose(CM2).
+
 %inv_test() ->
 %    %Might cause an error if randomly generated matrix is singular.
 %    F = fun()->
@@ -166,16 +176,20 @@ divide_test()->
 %    end,
 %    List = [F() || _ <- lists:seq(1,50)],
 %    lists:all(fun(_)-> true end, List).
-%
-%
-%
-%vec_dot_test() ->
-%    Incs = numerl:matrix([[1, 2, 3, 4]]),
-%    Ones = numerl:matrix([[1], [1], [1], [1]]),
-%    10.0 = numerl:vec_dot(Incs, Ones),
-%    30.0 = numerl:vec_dot(Incs, Incs),
-%    4.0 = numerl:vec_dot(Ones, Ones).
-%
+
+
+vec_dot_test() ->
+    Incs = numerl:matrix([[1, 2, 3, 4]]),
+    Ones = numerl:matrix([[1], [1], [1], [1]]),
+    10.0 = numerl:vec_dot(Incs, Ones),
+    30.0 = numerl:vec_dot(Incs, Incs),
+    4.0 = numerl:vec_dot(Ones, Ones).
+
+nrm2_test() ->
+    4.0 = numerl:nrm2(numerl:matrix([[4]])),
+    4.0 = numerl:nrm2(numerl:matrix([[2,2,2,1,1,1,1]])),
+    4.0 = numerl:nrm2(numerl:transpose(numerl:matrix([[2,2,2,1,1,1,1]]))).
+
 %dot_test()->
 %    A = numerl:matrix([[1,2]]),
 %    B = numerl:matrix([[3,4], [5,6]]),

@@ -193,62 +193,110 @@ divide(L, R) ->
 
 
 -doc """
-If L or R is a number, perform element-wise multiplication of the matrix by the number.
-Otherwise, perform the multiplication of matrices if they have matching sizes.
+Perform elment-wise multiplication of two matrices, or a number with a matrix.
 """.
 -spec mult
     (m(), m()) -> m();
     (number(), m()) -> m();
     (m(), number()) -> m().
-mult(L, R) when is_number(L); is_number(R) ->
+mult(L, R) ->
     element_wise( fun(A,B) -> A * B end, L , R).
 
-%% Matrix multiplication.
-%mult(A,B) when is_number(B) -> '*_num'(A,B);
-%mult(A,B) -> '*_matrix'(A,B).
 
-'*_num'(_,_)->
-    nif_not_loaded.
+-doc """
+Transposes input matrix.
+""".
+-spec transpose(m()) -> m().
+transpose(#matrix{n_cols = NCols, n_rows = NRows} = Matrix)->
+    TransposedBinary = << <<(get(Row, Col, Matrix)):64/native-float >> || Col <-lists:seq(1, NCols), Row <-lists:seq(1, NRows) >>,
+    Matrix#matrix{n_cols = NRows, n_rows = NCols, bin=TransposedBinary}.
 
-'*_matrix'(_, _)->
-    nif_not_loaded.
+
+-doc"""
+Returns a square NxN matrix, containing the value 1 on its diagonal and 0 everywhere else.
+""".
+-spec eye(pos_integer()) -> m().
+eye(N) when N > 0 ->
+    #matrix{n_cols = N, n_rows = N,
+        bin = <<
+            <<( if I==J -> 1;  true -> 0 end):64/native-float>>
+            || I <- lists:seq(1, N), J <- lists:seq(1,N)
+        >>
+    }.
 
 
-%% build a null matrix of size NxM
-zeros(_, _) ->
-    nif_not_loaded.
-
-%%Returns an Identity matrix NxN.
-eye(_)->
-    nif_not_loaded.
-
-%Returns the transpose of the given square matrix.
-transpose(_)->
-    nif_not_loaded.
+-doc"""
+Returns a NxM matrix, containing the value 0.
+""".
+-spec zeros(pos_integer(), pos_integer()) -> m().
+zeros(N, M) when N > 0, M > 0 ->
+    #matrix{n_cols = N, n_rows = M,
+        bin = << <<0:64/native-float>> || _ <- lists:seq(1, N), _ <- lists:seq(1,M) >>
+    }.
 
 %Returns the inverse of asked square matrix.
 inv(_)->
     nif_not_loaded.
 
 
-%------CBLAS--------
+-doc"""
+Returns the square root of the squared elements's sum from input vector (matrices of single column or/and single row).
+""".
+-spec nrm2(m()) -> float().
+nrm2(#matrix{n_cols = NCols, n_rows = NRows, bin = Bin})
+when min(NCols, NRows) =:= 1 ->
+    math:sqrt(binary_sum_product(Bin, Bin)).
 
-%nrm2
-%Calculates the squared root of the sum of the squared contents.
-nrm2(_)->
-    nif_not_loaded.
+-doc"""
+Returns the dot product of vectors L and R (matrices of single column or/and single row).
+""".
+-spec vec_dot(m(), m()) -> float().
+vec_dot(
+    #matrix{n_cols = LNCols, n_rows = LNRows, bin = LBin},
+    #matrix{n_cols = RNCols, n_rows = RNRows, bin = RBin}
+) when
+    max(LNCols, LNRows) =:= max(RNCols, RNRows),
+    min(LNCols, LNRows) =:= 1,
+    min(RNCols, RNRows) =:= 1
+->
+    binary_sum_product(LBin, RBin).
 
-% : dot product of two vectors
-% Arguments: vector x, vector y.
-%   x and y are matrices
-% Returns the dot product of all the coordinates of X,Y.
-vec_dot(_, _)->
-    nif_not_loaded.
+-doc """
+Perform the dot product / multiplication of two matrices.
+""".
+-spec dot(m(), m()) -> m().
+dot(#matrix{n_rows = ITSize} = L, #matrix{n_cols = ITSize} = R)->
+    mult_transposed(L, transpose(R)).
 
-% dgemm: A dot B
-% Arguments: Matrix A, Matrix B.
-%   alpha, beta: numbers (float or ints) used as doubles.
-%   A,B,C: matrices.
-% Returns the matrice resulting of the operations alpha * A * B + beta * C.
-dot(_,_)->
-    nif_not_loaded.
+
+-doc """
+Multiply input matrices L and R, considering R to be transposed.
+""".
+-spec mult_transposed(m(), m()) -> m().
+
+mult_transposed(
+    #matrix{n_cols = LNCols, n_rows = LNRows, bin = LBin},
+    #matrix{n_cols = RNCols, n_rows = RNRows, bin = RBin}
+% Care! All is transposed.
+) when LNCols =:= RNCols ->
+    IterationSize = LNCols * 8,
+    MultBinary = <<
+        <<(
+            binary_sum_product(
+                binary:part(LBin, (LeftShift - 1) * IterationSize, IterationSize),
+                binary:part(RBin, (RightShift - 1) * IterationSize, IterationSize)
+            )
+        ):64/native-float>>
+        || LeftShift <- lists:seq(1, LNRows), RightShift <- lists:seq(1, RNRows)
+    >>,
+    #matrix{n_cols = RNRows, n_rows = LNRows, bin = MultBinary}.
+
+
+-doc """
+Performs the sum of products, element wise, taking elements from input binaries.
+""".
+-spec binary_sum_product (binary(), binary()) -> float().
+binary_sum_product(LBinary, RBinary) -> binary_sum_product(LBinary, RBinary, 0.0).
+binary_sum_product(<<>>, <<>>, Acc) -> Acc;
+binary_sum_product(<<L:64/native-float, LRest/binary>>, <<R:64/native-float, RRest/binary>>, Acc) ->
+    binary_sum_product(LRest, RRest, Acc + (L*R)).
