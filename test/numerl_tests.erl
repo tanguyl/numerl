@@ -166,16 +166,15 @@ tr_test() ->
     true = numerl:equals(CM3, numerl:transpose(numerl:matrix([[1.0], [2.0]]))),
     CM1 = numerl:transpose(CM2).
 
-%inv_test() ->
-%    %Might cause an error if randomly generated matrix is singular.
-%    F = fun()->
-%        N = rand:uniform(20),
-%        M = numerl:rnd_matrix(N),
-%        M_inv = numerl:inv(M),
-%        numerl:equals(numerl:dot(M, M_inv), numerl:eye(N))
-%    end,
-%    List = [F() || _ <- lists:seq(1,50)],
-%    lists:all(fun(_)-> true end, List).
+inv_test() ->
+    F = fun()->
+        N = rand:uniform(20),
+        M = numerl:add(numerl:rnd_matrix(N), numerl:mult(numerl:eye(N), 4)),
+        M_inv = numerl:inv(M),
+        numerl:equals(numerl:dot(M, M_inv), numerl:eye(N))
+    end,
+    Results = [F() || _ <- lists:seq(1,10)],
+    false = lists:member(false, Results).
 
 
 vec_dot_test() ->

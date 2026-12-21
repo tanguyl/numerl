@@ -18,7 +18,7 @@ init()->
 
 %Creates a random matrix.
 rnd_matrix(N)->
-    L = [[rand:uniform(20) || _ <- lists:seq(1,N) ] || _ <- lists:seq(1,N)],
+    L = [[rand:uniform() || _ <- lists:seq(1,N) ] || _ <- lists:seq(1,N)],
     matrix(L).
 
 %Combine multiple functions.
@@ -125,11 +125,20 @@ col(_,_)->
 Check if two matrices have the same content.
 """.
 -spec equals(m(), m())-> boolean().
-equals(#matrix{n_cols = NC1, n_rows = NR1, bin = Bin1}, #matrix{n_cols = NC2, n_rows = NR2, bin = Bin2})
-when NC1 =:= NC2, NR1 =:= NR2, Bin1 =:= Bin2 ->
-    true;
+equals(#matrix{n_cols = NC1, n_rows = NR1} = M1, #matrix{n_cols = NC2, n_rows = NR2} = M2)
+when NC1 =:= NC2, NR1 =:= NR2 ->
+    lists:all(
+        fun (E) -> float_eq(E) end,
+        lists:zip(mtfl(M1), mtfl(M2))
+    );
 equals(_,_)->
     false.
+
+float_eq({A, B}) ->
+    float_eq(A, B, 1.0e-15).
+float_eq(A, B, AbsTol) ->
+    Diff = abs(A - B),
+    Diff =< AbsTol.
 
 -doc """
 Perform the provided function (of float input) element-wise on L,R inputs of matrices / number.
@@ -234,9 +243,82 @@ zeros(N, M) when N > 0, M > 0 ->
         bin = << <<0:64/native-float>> || _ <- lists:seq(1, N), _ <- lists:seq(1,M) >>
     }.
 
-%Returns the inverse of asked square matrix.
-inv(_)->
-    nif_not_loaded.
+-doc"""
+Returns the inverse of input square matrix.
+""".
+-spec inv(m()) -> m().
+inv(#matrix{n_cols = N, n_rows = N, bin = ABinary})->
+    % Use Gauss Jordan: create matrix B = [A | I], operate to obtain [I | A-1].
+    % Represent the matrix as a list of row matrices, to which the identity matrix is right appended.
+    B = [
+        #matrix{
+            n_cols = N*2,
+            n_rows = 1,
+            bin = binary:join(
+                [
+                    binary:part(ABinary, (I-1) * N * 8, N * 8),
+                    << <<(if I =:= J -> 1; true -> 0 end):64/native-float>> || J <- lists:seq(1,N)>>
+                ],
+                <<>>
+            )
+        }
+        || I <- lists:seq(1,N)
+    ],
+
+    inv(1, N, B).
+
+-doc """
+inv(K,N, ListOfMatrices)
+ListOfMatrices is a representation of B = [A | I] being inverted, at the K iteration out of N.
+ListOfMatrices is a list of matrix rows, for cleaner work.
+""".
+inv(K, N, ListOfMatrices) when K =:= N+1->
+    % Extract the "right side" of B = [I | A-1].
+    #matrix{
+        n_cols = N,
+        n_rows = N,
+        bin = binary:join(
+            lists:map(
+                fun (#matrix{bin = Binary})-> binary:part(Binary, 8*N, 8*N) end,
+                ListOfMatrices
+            ),
+            <<>>
+        )
+    };
+inv(K, N, ListOfMatrices)->
+    % Find the pivot - highest value in the diagonal of the remaining rows.
+    {PivotIndex, PivotValue} = lists:foldl(
+        fun ({Index, Matrix}, {_, OldPivot} = OldRow) ->
+            if Index < K -> OldRow;
+            true ->
+                NewPivot = at(K, Matrix),
+                if abs(NewPivot) > abs(OldPivot) -> {Index, NewPivot};
+                true                             -> OldRow
+                end
+            end
+        end,
+        {0, 0},
+        lists:enumerate(ListOfMatrices)
+    ),
+
+    PivotRowNormalized = divide(lists:nth(PivotIndex, ListOfMatrices), PivotValue),
+
+    Reduce = fun (ReducedRow) -> sub(ReducedRow, mult(PivotRowNormalized, at(K, ReducedRow))) end,
+
+    if PivotValue =:= +0.0 -> erlang:error(badarg);
+    true ->
+        % Swap to position K the pivot row.
+        % Reduce rows.
+        ReorderedReducedListOfMatrices = [
+            if
+                Index == K          -> PivotRowNormalized;
+                Index == PivotIndex -> Reduce(lists:nth(K, ListOfMatrices));
+                true                -> Reduce(Row)
+            end
+            || {Index, Row} <- lists:enumerate(ListOfMatrices)
+        ],
+        inv(K+1, N, ReorderedReducedListOfMatrices)
+    end.
 
 
 -doc"""
