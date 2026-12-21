@@ -1,24 +1,29 @@
 -module(numerl_tests).
 -include_lib("eunit/include/eunit.hrl").
 
-%issue_16_repeat_test()->
-%    Loop =
-%    fun F(0)-> ok;
-%        F(I)->
-%            R = [19,22,43,50],
-%            C = numerl:matrix([[1,2], [3,4]]),
-%            D = numerl:matrix([[5,6], [7,8]]),
-%            R = numerl:mtfli(numerl:dot(C,D)),
-%            F(I-1)
-%    end,
-%    Loop(10).
-%
-%issue_16_dot_test()->
-%    C = numerl:matrix([[1,2], [3,4]]),
-%    D = numerl:matrix([[5], [6]]),
-%    R = numerl:dot(C,D),
-%    [17.0,39.0] = numerl:mtfl(R).
-    %
+-record(matrix, {
+    n_rows :: non_neg_integer(),
+    n_cols :: non_neg_integer(),
+    bin    :: binary()
+}).
+
+issue_16_repeat_test()->
+    Loop =
+    fun F(0)-> ok;
+        F(I)->
+            R = [19,22,43,50],
+            C = numerl:matrix([[1,2], [3,4]]),
+            D = numerl:matrix([[5,6], [7,8]]),
+            R = numerl:mtfli(numerl:dot(C,D)),
+            F(I-1)
+    end,
+    Loop(10).
+
+issue_16_dot_test()->
+    C = numerl:matrix([[1,2], [3,4]]),
+    D = numerl:matrix([[5], [6]]),
+    R = numerl:dot(C,D),
+    [17.0,39.0] = numerl:mtfl(R).
 
 matrix_test() ->
     M0 = [[1.0, 0.0], [0.0, 1.0]],
@@ -189,42 +194,43 @@ nrm2_test() ->
     4.0 = numerl:nrm2(numerl:matrix([[2,2,2,1,1,1,1]])),
     4.0 = numerl:nrm2(numerl:transpose(numerl:matrix([[2,2,2,1,1,1,1]]))).
 
-%dot_test()->
-%    A = numerl:matrix([[1,2]]),
-%    B = numerl:matrix([[3,4], [5,6]]),
-%    true = numerl:equals(numerl:matrix([[13, 16]]), numerl:dot(A,B)).
-%
-%memleak_test()->
-%    %For input matrices of size 10: run all function once, check memory, run a couple more times, check if memory increase.
-%    N = 10,
-%    AllFcts = fun()->
-%        M = numerl:rnd_matrix(N),
-%        _ = numerl:at(M,1),
-%        _ = numerl:mtfli(M),
-%        _ = numerl:mtfl(M),
-%        _ = numerl:equals(M,M),
-%        _ = numerl:add(M,M),
-%        _ = numerl:add(M,2),
-%        _ = numerl:sub(M,M),
-%        _ = numerl:sub(M,2),
-%        _ = numerl:mult(M,M),
-%        _ = numerl:mult(M,2),
-%        _ = numerl:divide(M,M),
-%        _ = numerl:divide(M,2),
-%        _ = numerl:transpose(M),
-%        _ = numerl:inv(M),
-%        _ = numerl:nrm2(M),
-%        _ = numerl:vec_dot(M,M),
-%        _ = numerl:dot(M,M)
-%        end,
-    %
-%    AllFcts(),
-%    erlang:garbage_collect(),
-%    {memory, M_first_run} = erlang:process_info(self(), memory),
-%
-%    AllFcts(), AllFcts(), AllFcts(), AllFcts(),
-%
-%    erlang:garbage_collect(),
-%    {memory, M_second_run} = erlang:process_info(self(), memory),
-%
-%    M_first_run >= M_second_run.
+dot_test()->
+    A = numerl:matrix([[1,2]]),
+    B = numerl:matrix([[3,4], [5,6]]),
+    true = numerl:equals(numerl:matrix([[13, 16]]), numerl:dot(A,B)).
+
+memleak_test()->
+    %For input matrices of size 10: run all function once, check memory, run a couple more times, check if memory increase.
+    N = 10,
+    AllFcts = fun()->
+        M = numerl:rnd_matrix(N),
+        V = M#matrix{n_cols = 1},
+        _ = numerl:at(M,1),
+        _ = numerl:mtfli(M),
+        _ = numerl:mtfl(M),
+        _ = numerl:equals(M,M),
+        _ = numerl:add(M,M),
+        _ = numerl:add(M,2),
+        _ = numerl:sub(M,M),
+        _ = numerl:sub(M,2),
+        _ = numerl:mult(M,M),
+        _ = numerl:mult(M,2),
+        _ = numerl:divide(M,M),
+        _ = numerl:divide(M,2),
+        _ = numerl:transpose(M),
+        _ = numerl:inv(M),
+        _ = numerl:nrm2(V),
+        _ = numerl:vec_dot(V,V),
+        _ = numerl:dot(M,M)
+        end,
+
+    AllFcts(),
+    erlang:garbage_collect(),
+    {memory, M_first_run} = erlang:process_info(self(), memory),
+
+    AllFcts(), AllFcts(), AllFcts(), AllFcts(),
+
+    erlang:garbage_collect(),
+    {memory, M_second_run} = erlang:process_info(self(), memory),
+
+    M_first_run >= M_second_run.

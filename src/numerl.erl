@@ -9,7 +9,7 @@
     bin    :: binary()
 }).
 
--opaque m() :: #matrix{}.
+-type m() :: #matrix{}.
 -export_type([m/0]).
 
 
@@ -347,7 +347,7 @@ vec_dot(
 Perform the dot product / multiplication of two matrices.
 """.
 -spec dot(m(), m()) -> m().
-dot(#matrix{n_rows = ITSize} = L, #matrix{n_cols = ITSize} = R)->
+dot(#matrix{n_cols = ITSize} = L, #matrix{n_rows = ITSize} = R)->
     mult_transposed(L, transpose(R)).
 
 
@@ -359,7 +359,6 @@ Multiply input matrices L and R, considering R to be transposed.
 mult_transposed(
     #matrix{n_cols = LNCols, n_rows = LNRows, bin = LBin},
     #matrix{n_cols = RNCols, n_rows = RNRows, bin = RBin}
-% Care! All is transposed.
 ) when LNCols =:= RNCols ->
     IterationSize = LNCols * 8,
     MultBinary = <<
@@ -371,7 +370,7 @@ mult_transposed(
         ):64/native-float>>
         || LeftShift <- lists:seq(1, LNRows), RightShift <- lists:seq(1, RNRows)
     >>,
-    #matrix{n_cols = RNRows, n_rows = LNRows, bin = MultBinary}.
+    #matrix{n_rows = LNRows, n_cols = RNRows, bin = MultBinary}.
 
 
 -doc """
