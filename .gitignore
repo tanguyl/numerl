@@ -22,3 +22,4 @@ c_src/*.d
 priv/*.so
 .vscode/settings.json
 debug.txt
+benchmark/*.csv
