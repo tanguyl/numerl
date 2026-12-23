@@ -1,6 +1,8 @@
-[# NUMERL
+## NUMERL 0.1.0
 
 NUMeric ERLang is an API for matrix operations in Erlang. All functions (except ```[eval/1, rnd_matrix/1]```) are implemented in NIFs; some make use of BLAS and LAPACKE ```[inv/1, nrm2/1, vec_dot/2, dot/2]``` for even better performances.  
+
+Version 0.1.0 uses only NIFS to perform operations on matrices.
 
 ## 1ms rule
 This library does not yet take into account the 1ms rule of NIFs; DO NOT USE BIG MATRICES yet.   
