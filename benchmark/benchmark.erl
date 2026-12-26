@@ -9,10 +9,16 @@
     generator :: fun((shape()) -> [tuple()])
 }).
 
+-record(execution_accumulator, {
+    accumulator:: fun((fun((...) -> term()))-> term()),
+    n_executions:: pos_integer()
+}).
+
 -record(benchable, {
     name :: string(),
     function :: fun((...) -> term()),
-    argument_generator :: #argument_generator{}
+    argument_generator :: #argument_generator{},
+    execution_accumulator:: #execution_accumulator{}
 }).
 
 -record(benchmark_result, {
@@ -62,21 +68,104 @@ random_square_matrix({Size}) ->
 -doc """
 Run a benchmark.
 """.
-bench(#benchable{name = Name, function = F, argument_generator = #argument_generator{shapes = Shapes, generator = Gen}}) ->
+bench(#benchable{
+    name = Name,
+    function = F,
+    argument_generator = #argument_generator{shapes = Shapes, generator = Gen},
+    execution_accumulator = #execution_accumulator{accumulator = Accumulator, n_executions = NExecutions}
+}) ->
     % Warmup: call multiple times F
-    _ = [timer:tc(F, Gen(lists:nth(1, Shapes))) || _ <- lists:seq(1,5)],
+    _ = [timer:tc(Accumulator(F), Gen(lists:nth(1, Shapes))) || _ <- lists:seq(1,5)],
 
     lists:map(
         fun (Shape) ->
-            {Us, _} = timer:tc(F, Gen(Shape)),
+            {Us, _} = timer:tc(Accumulator(F), Gen(Shape)),
             #benchmark_result{
                 name = Name,
                 shape = Shape,
-                ms = Us/1000
+                ms = Us/(1000 * NExecutions)
             }
         end,
         Shapes
     ).
+
+
+%run_1(Fct) ->
+%    fun(Arg0) -> Fct(Arg0) end.
+
+
+%run_10(Fct) ->
+%    fun (Arg0) ->
+%        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0)
+%    end.
+
+run_100(Fct) ->
+    fun (Arg0) ->
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0)
+    end.
+
+run_500(Fct) ->
+    fun (Arg0) ->
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
+        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0)
+    end.
 
 
 run()->
@@ -84,13 +173,15 @@ run()->
         #benchable{
             name = "Matrix generator",
             function = fun numerl:matrix/1,
-            argument_generator = #argument_generator{shapes = shape_full_generator(2, 400, 401), generator = fun random_list/1}
+            argument_generator = #argument_generator{shapes = shape_full_generator(2, 10, 20), generator = fun random_list/1},
+            execution_accumulator = #execution_accumulator{accumulator = fun run_500/1, n_executions = 500}
         },
 
         #benchable{
             name = "Inversion",
             function = fun numerl:inv/1,
-            argument_generator = #argument_generator{shapes = shape_full_generator(1, 2, 50), generator = fun random_square_matrix/1}
+            argument_generator = #argument_generator{shapes = shape_full_generator(1, 2, 50), generator = fun random_square_matrix/1},
+            execution_accumulator = #execution_accumulator{accumulator = fun run_100/1, n_executions = 100}
         }
     ],
 
