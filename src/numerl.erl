@@ -1,6 +1,11 @@
 -module(numerl).
 -on_load(init/0).
--export([ eval/1, eye/1, zeros/2, equals/2, element_wise/3, add/2, sub/2,mult/2, divide/2, matrix/1, rnd_matrix/1, get/3, at/2, mtfli/1, mtil/1, mtfl/1, row/2, col/2, transpose/1, inv/1, nrm2/1, vec_dot/2, dot/2]).
+-export([
+    enable_nif/0, disable_nif/0, is_nif_enabled/0, is_nif_loaded/0,
+    inv_erl/1, get_nif/3, at_nif/2, mtfli_nif/1, mtfl_nif/1, row_nif/2, col_nif/2, add_nif/2, sub_nif/2, divide_nif/2, mult_nif/2, transpose_nif/1, eye_nif/1, zeros_nif/2, equals_nif/2,
+
+    eval/1, eye/1, zeros/2, equals/2, element_wise/3, add/2, sub/2,mult/2, divide/2, matrix/1, rnd_matrix/1, get/3, at/2, mtfli/1, mtil/1, mtfl/1, row/2, col/2, transpose/1, inv/1, nrm2/1, vec_dot/2, dot/2
+]).
 
 
 -record(matrix, {
@@ -13,8 +18,60 @@
 -export_type([m/0]).
 
 
-init()->
+-define(NIF_ENABLED, {?MODULE, nif_enabled}).
+-define(NIF_LOADED, {?MODULE, nif_loaded}).
+
+-spec init() -> ok | {error, term()}.
+init() ->
+    Dir = case code:priv_dir(numerl) of
+        {error, bad_name} ->
+            filename:join(
+                filename:dirname(
+                    filename:dirname(code:which(?MODULE))),
+                "priv"
+            );
+        D ->
+            D
+    end,
+    SoName = filename:join(Dir, "numerl"),
+    case erlang:load_nif(SoName, 0) of
+        ok ->
+            persistent_term:put(?NIF_ENABLED, true),
+            persistent_term:put(?NIF_LOADED, true),
+            ok;
+        {error, {reload, _}} ->
+            %% Already loaded during code reload
+            ok;
+        {error, _} = Err ->
+            persistent_term:put(?NIF_ENABLED, false),
+            persistent_term:put(?NIF_LOADED, false),
+
+            Err
+    end.
+
+-spec enable_nif() -> ok | {error, nif_not_loaded}.
+enable_nif() ->
+    case is_nif_loaded() of
+        true  -> persistent_term:put(?NIF_ENABLED, true), ok;
+        false -> {error, nif_not_loaded}
+    end.
+
+-spec disable_nif() -> ok.
+disable_nif() ->
+    persistent_term:put(?NIF_ENABLED, false),
     ok.
+
+-spec is_nif_enabled() -> boolean().
+is_nif_enabled() ->
+    try persistent_term:get(?NIF_ENABLED) of
+        true -> true;
+        _    -> false
+    catch
+        error:badarg -> false
+    end.
+
+is_nif_loaded() ->
+    persistent_term:get(?NIF_LOADED).
 
 %Creates a random matrix.
 rnd_matrix(N)->
@@ -35,9 +92,16 @@ Raises `badarg` if rows have unequal lengths or contain non-numeric values.
 """.
 -spec matrix([[number()]]) -> m().
 
-matrix([]) ->
+matrix(List) ->
+    case is_nif_enabled() of
+        true  -> matrix_nif(List);
+        _     -> matrix_erl(List)
+    end.
+
+matrix_nif (_) -> nif_not_loaded.
+matrix_erl([]) ->
     #matrix{n_rows = 0, n_cols = 0, bin = <<>>};
-matrix([FirstRow | _] = Rows) ->
+matrix_erl([FirstRow | _] = Rows) ->
     N = length(FirstRow),
     M = length(Rows),
 
@@ -60,6 +124,8 @@ From matrix M, retreive the element at J'th column of the I'th row; 1-based.
 get(I, J, #matrix{n_cols = NCols}=Matrix) ->
     at(Matrix, (I-1)*NCols + J).
 
+get_nif(_,_,_) -> nif_not_loaded.
+
 
 -doc """
 From matrix Matrix, retreive the N'th element of its binary.
@@ -76,6 +142,8 @@ at(#matrix{bin = Binary}, N) when   is_integer(N),
 at(_,_)->
     erlang:error(badarg).
 
+at_nif(_,_) -> nif_not_loaded.
+
 
 -doc """
 Matrix To Int List (mtil, mtfli): convert a matrix to a flattened list of integers.
@@ -87,6 +155,8 @@ mtfli(#matrix{}=Matrix)->mtil(Matrix).
 mtil(#matrix{bin = Binary})->
     [floor(Value) || <<Value : 64/float-native>> <= Binary].
 
+mtfli_nif(_) -> nif_not_loaded.
+
 
 -doc """
 Matrix To Float List (mtfl): convert a matrix to a flattened list of doubles.
@@ -94,6 +164,8 @@ Matrix To Float List (mtfl): convert a matrix to a flattened list of doubles.
 -spec mtfl(m()) -> [float()].
 mtfl(#matrix{bin = Binary})->
     [Value || <<Value : 64/float-native>> <= Binary].
+
+mtfl_nif(_) -> nif_not_loaded.
 
 
 -doc """
@@ -106,6 +178,8 @@ row(N, #matrix{n_cols = NCols, n_rows = NRows, bin = Binary}) when N > 0, N =< N
     #matrix{n_cols = NCols, n_rows = 1,  bin = RowBinary};
 row(_,_)->
     erlang:error(badarg).
+
+row_nif(_,_) -> nif_not_loaded.
 
 
 -doc """
@@ -120,6 +194,8 @@ col(N,#matrix{n_cols = NCols, n_rows = NRows, bin = Binary}) when N > 0, N =< NC
 col(_,_)->
     erlang:error(badarg).
 
+col_nif(_,_) -> nif_not_loaded.
+
 
 -doc """
 Check if two matrices have the same content.
@@ -133,6 +209,7 @@ when NC1 =:= NC2, NR1 =:= NR2 ->
     );
 equals(_,_)->
     false.
+equals_nif(_,_) -> nif_not_loaded.
 
 float_eq({A, B}) ->
     float_eq(A, B, 1.0e-15).
@@ -178,6 +255,7 @@ Perform element-wise addition of two matrices, or a number with a matrix.
     (m(), number()) -> m().
 add(L, R) ->
     element_wise( fun(A,B) -> A + B end, L , R).
+add_nif(_,_) -> nif_not_loaded.
 
 -doc """
 Perform element-wise substraction of two matrices, or a number with a matrix.
@@ -188,6 +266,7 @@ Perform element-wise substraction of two matrices, or a number with a matrix.
     (m(), number()) -> m().
 sub(L, R) ->
     element_wise( fun(A,B) -> A - B end, L , R).
+sub_nif(_,_) -> nif_not_loaded.
 
 
 -doc """
@@ -199,6 +278,7 @@ Perform element-wise division of two matrices, or a number with a matrix.
     (m(), number()) -> m().
 divide(L, R) ->
     element_wise( fun(A,B) -> A / B end, L , R).
+divide_nif(_,_) -> nif_not_loaded.
 
 
 -doc """
@@ -210,6 +290,7 @@ Perform elment-wise multiplication of two matrices, or a number with a matrix.
     (m(), number()) -> m().
 mult(L, R) ->
     element_wise( fun(A,B) -> A * B end, L , R).
+mult_nif(_,_) -> nif_not_loaded.
 
 
 -doc """
@@ -219,6 +300,8 @@ Transposes input matrix.
 transpose(#matrix{n_cols = NCols, n_rows = NRows} = Matrix)->
     TransposedBinary = << <<(get(Row, Col, Matrix)):64/native-float >> || Col <-lists:seq(1, NCols), Row <-lists:seq(1, NRows) >>,
     Matrix#matrix{n_cols = NRows, n_rows = NCols, bin=TransposedBinary}.
+
+transpose_nif(_) -> nif_not_loaded.
 
 
 -doc"""
@@ -232,6 +315,7 @@ eye(N) when N > 0 ->
             || I <- lists:seq(1, N), J <- lists:seq(1,N)
         >>
     }.
+eye_nif(_) -> nif_not_loaded.
 
 
 -doc"""
@@ -242,14 +326,46 @@ zeros(N, M) when N > 0, M > 0 ->
     #matrix{n_cols = N, n_rows = M,
         bin = << <<0:64/native-float>> || _ <- lists:seq(1, N), _ <- lists:seq(1,M) >>
     }.
+zeros_nif(_,_) -> nif_not_loaded.
 
 -doc"""
 Returns the inverse of input square matrix.
 """.
 -spec inv(m()) -> m().
-inv(#matrix{n_cols = N, n_rows = N, bin = ABinary})->
+inv(Matrix) ->
+    case is_nif_enabled() of
+        true  -> inv_nif(Matrix);
+        _     -> inv_erl(Matrix)
+    end.
+
+inv_nif(_) -> nif_not_loaded.
+
+inv_erl(#matrix{n_cols = 1, n_rows = 1,
+    bin = <<A:64/native-float>>
+})->
+    if
+        A =:= 0 -> erlang:error(badarith);
+        true    -> #matrix{n_cols = 1, n_rows = 1, bin = <<(1/A): 64/native-float>>}
+    end;
+inv_erl(#matrix{n_cols = 2, n_rows = 2,
+    bin = <<
+        A:64/native-float,
+        B:64/native-float,
+        C:64/native-float,
+        D:64/native-float
+    >>
+})->
+    Det = A*D - B*C,
+    if
+        Det =:= 0 -> erlang:error(badarith);
+        true ->
+            #matrix{
+                n_cols = 2, n_rows = 2,
+                bin = << (D/Det):64/native-float, (-B/Det):64/native-float, (-C/Det):64/native-float, (A/Det):64/native-float >>
+            }
+    end;
+inv_erl(#matrix{n_cols = N, n_rows = N, bin = ABinary})->
     % Use Gauss Jordan: create matrix B = [A | I], operate to obtain [I | A-1].
-    % Represent the matrix as a list of row matrices, to which the identity matrix is right appended.
     B = [
         #matrix{
             n_cols = N*2,
@@ -265,14 +381,14 @@ inv(#matrix{n_cols = N, n_rows = N, bin = ABinary})->
         || I <- lists:seq(1,N)
     ],
 
-    inv(1, N, B).
+    inv_erl(1, N, B).
 
 -doc """
 inv(K,N, ListOfMatrices)
 ListOfMatrices is a representation of B = [A | I] being inverted, at the K iteration out of N.
 ListOfMatrices is a list of matrix rows, for cleaner work.
 """.
-inv(K, N, ListOfMatrices) when K =:= N+1->
+inv_erl(K, N, ListOfMatrices) when K =:= N+1->
     % Extract the "right side" of B = [I | A-1].
     #matrix{
         n_cols = N,
@@ -285,7 +401,7 @@ inv(K, N, ListOfMatrices) when K =:= N+1->
             <<>>
         )
     };
-inv(K, N, ListOfMatrices)->
+inv_erl(K, N, ListOfMatrices)->
     % Find the pivot - highest value in the diagonal of the remaining rows.
     {PivotIndex, PivotValue} = lists:foldl(
         fun ({Index, Matrix}, {_, OldPivot} = OldRow) ->
@@ -317,7 +433,7 @@ inv(K, N, ListOfMatrices)->
             end
             || {Index, Row} <- lists:enumerate(ListOfMatrices)
         ],
-        inv(K+1, N, ReorderedReducedListOfMatrices)
+        inv_erl(K+1, N, ReorderedReducedListOfMatrices)
     end.
 
 
