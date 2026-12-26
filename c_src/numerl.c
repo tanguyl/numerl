@@ -1,7 +1,7 @@
 #include <erl_nif.h>
 #include <stdio.h>
 #include <string.h>
-#include <math.h> 
+#include <math.h>
 #include <cblas.h>
 
 
@@ -50,7 +50,7 @@ int upgrade(ErlNifEnv* caller_env, void** priv_data, void** old_priv_data, ERL_N
 typedef struct{
     int n_rows;
     int n_cols;
-    
+
     //Content of the matrix, in row major format.
     double* content;
 
@@ -111,12 +111,12 @@ int enif_is_matrix(ErlNifEnv* env, ERL_NIF_TERM term){
     enif_get_tuple(env, term, &arity, &content);
     if(arity != 4)
         return 0;
-    
+
     if(content[0] != atom_matrix
         || !enif_is_number(env, content[1])
         || !enif_is_number(env, content[2])
         || !enif_is_binary(env, content[3]))
-            
+
             return 0;
     return 1;
 }
@@ -125,7 +125,7 @@ int enif_is_matrix(ErlNifEnv* env, ERL_NIF_TERM term){
 //As such, no modifications can be made to the red matrix.
 //Returns true if it was possible to read a matrix, false otherwise
 int enif_get_matrix(ErlNifEnv* env, ERL_NIF_TERM term, Matrix *dest){
-    
+
     int arity;
     const ERL_NIF_TERM* content;
 
@@ -135,7 +135,7 @@ int enif_get_matrix(ErlNifEnv* env, ERL_NIF_TERM term, Matrix *dest){
     enif_get_tuple(env, term, &arity, &content);
     if(arity != 4)
         return 0;
-    
+
     if(content[0] != atom_matrix
         || !enif_get_int(env, content[1], &dest->n_rows)
         || !enif_get_int(env, content[2], &dest->n_cols)
@@ -144,7 +144,7 @@ int enif_get_matrix(ErlNifEnv* env, ERL_NIF_TERM term, Matrix *dest){
         return 0;
     }
 
-    dest->content = (double*) (dest->bin.data);    
+    dest->content = (double*) (dest->bin.data);
     return 1;
 }
 
@@ -175,12 +175,12 @@ int enif_get(ErlNifEnv* env, const ERL_NIF_TERM* erl_terms, const char* format, 
                 //Reads a matrix.
                 valid = enif_get_matrix(env, *erl_terms, va_arg(valist, Matrix*));
                 break;
-            
+
             case 'i':
                 //Reads an int.
                 valid = enif_get_int(env, *erl_terms, va_arg(valist, int*));
                 break;
-            
+
             default:
                 //Unknown type... give an error.
                 valid = 0;
@@ -213,9 +213,9 @@ ERL_NIF_TERM nif_matrix(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]){
         return enif_make_badarg(env);
 
     for(int i = 0; enif_get_list_cell(env, list, &row, &list); i++){
-        if(!enif_get_list_length(env, row, &line_length)) 
+        if(!enif_get_list_length(env, row, &line_length))
             return enif_make_badarg(env);
-        
+
         if(n_cols == -1){
             //Allocate binary, make matrix accessor.
             n_cols = line_length;
@@ -320,7 +320,7 @@ ERL_NIF_TERM nif_mtfli(ErlNifEnv * env, int argc, const ERL_NIF_TERM argv[]){
     for(int i = 0; i<n_elems; i++){
         arr[i] = enif_make_int(env, (int)M.content[i]);
     }
-    
+
     ERL_NIF_TERM result = enif_make_list_from_array(env, arr, n_elems);
     enif_consume_timeslice(env, CSTE_TIMESLICE);
     enif_free(arr);
@@ -339,7 +339,7 @@ ERL_NIF_TERM nif_mtfl(ErlNifEnv * env, int argc, const ERL_NIF_TERM argv[]){
     for(int i = 0; i<n_elems; i++){
         arr[i] = enif_make_double(env, M.content[i]);
     }
-    
+
     ERL_NIF_TERM result = enif_make_list_from_array(env, arr, n_elems);
     enif_free(arr);
     enif_consume_timeslice(env, CSTE_TIMESLICE);
@@ -372,7 +372,7 @@ ERL_NIF_TERM nif_equals(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]){
     //Compare content of arrays
     if(!equal_ad(a.content, b.content, a.n_cols*a.n_rows))
         return atom_false;
-    
+
     enif_consume_timeslice(env, CSTE_TIMESLICE);
     return atom_true;
 }
@@ -393,7 +393,7 @@ ERL_NIF_TERM nif_row(ErlNifEnv * env, int argc, const ERL_NIF_TERM argv[]){
 
     Matrix row = matrix_alloc(1, matrix.n_cols);
     memcpy(row.content, matrix.content + (row_req * matrix.n_cols), matrix.n_cols*sizeof(double));
-    
+
     enif_consume_timeslice(env, CSTE_TIMESLICE);
     return matrix_to_erl(env, row);
 }
@@ -408,7 +408,7 @@ ERL_NIF_TERM nif_col(ErlNifEnv * env, int argc, const ERL_NIF_TERM argv[]){
     if(!enif_get(env, argv, "im", &col_req, &matrix))
         return enif_make_badarg(env);
 
-    col_req--;    
+    col_req--;
     if(col_req<0 || col_req >= matrix.n_cols)
         return enif_make_badarg(env);
 
@@ -418,7 +418,7 @@ ERL_NIF_TERM nif_col(ErlNifEnv * env, int argc, const ERL_NIF_TERM argv[]){
     for(int i = 0; i < matrix.n_rows; i++){
         col.content[i] = matrix.content[i * matrix.n_rows + col_req];
     }
-    
+
     enif_consume_timeslice(env, CSTE_TIMESLICE);
     return matrix_to_erl(env, col);
 }
@@ -445,7 +445,7 @@ ERL_NIF_TERM nif_eye(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]){
     int m;
     if(!enif_get_int(env, argv[0], &m))
         return enif_make_badarg(env);
-    
+
     if(m <= 0)
         return enif_make_badarg(env);
 
@@ -463,31 +463,31 @@ ERL_NIF_TERM nif_mult(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]){
 
     Matrix a,b;
     double c;
-    
+
     if(enif_get(env, argv, "mn", &a, &c)){
         Matrix d = matrix_alloc(a.n_rows, a.n_cols);
 
         for(int i = 0; i<a.n_cols*a.n_rows; i++){
             d.content[i] = a.content[i] * c;
         }
-        
+
         enif_consume_timeslice(env, a.n_cols*a.n_rows / 100);
         return matrix_to_erl(env, d);
     }
-    else 
+    else
     if(enif_get(env, argv, "mm", &a, &b)
             && a.n_rows*a.n_cols == b.n_rows*b.n_cols){
-        
+
         Matrix d = matrix_alloc(a.n_rows, a.n_cols);
 
         for(int i = 0; i < a.n_rows*a.n_cols; i++){
             d.content[i] = a.content[i] * b.content[i];
         }
-        
+
         enif_consume_timeslice(env, a.n_cols*a.n_rows / 100);
         return matrix_to_erl(env, d);
     }
-    
+
     return enif_make_badarg(env);
 }
 
@@ -497,21 +497,21 @@ ERL_NIF_TERM nif_add(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]){
 
     Matrix a,b;
     double c;
-    
+
     if(enif_get(env, argv, "mn", &a, &c)){
         Matrix d = matrix_alloc(a.n_rows, a.n_cols);
 
         for(int i = 0; i<a.n_cols*a.n_rows; i++){
             d.content[i] = a.content[i] + c;
         }
-        
+
         enif_consume_timeslice(env, a.n_cols*a.n_rows / 100);
         return matrix_to_erl(env, d);
     }
-    else 
+    else
     if(enif_get(env, argv, "mm", &a, &b)
             && a.n_rows*a.n_cols == b.n_rows*b.n_cols){
-        
+
         Matrix d = matrix_alloc(a.n_rows, a.n_cols);
 
         for(int i = 0; i < a.n_rows*a.n_cols; i++){
@@ -530,7 +530,7 @@ ERL_NIF_TERM nif_sub(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]){
 
     Matrix a,b;
     double c;
-    
+
     if(enif_get(env, argv, "mn", &a, &c)){
         Matrix d = matrix_alloc(a.n_rows, a.n_cols);
 
@@ -540,10 +540,10 @@ ERL_NIF_TERM nif_sub(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]){
         enif_consume_timeslice(env, a.n_cols*a.n_rows / 100);
         return matrix_to_erl(env, d);
     }
-    else 
+    else
     if(enif_get(env, argv, "mm", &a, &b)
             && a.n_rows*a.n_cols == b.n_rows*b.n_cols){
-        
+
         Matrix d = matrix_alloc(a.n_rows, a.n_cols);
 
         for(int i = 0; i < a.n_rows*a.n_cols; i++){
@@ -562,9 +562,9 @@ ERL_NIF_TERM nif_divide(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]){
 
     Matrix a,b;
     double c;
-    
+
     if(enif_get(env, argv, "mn", &a, &c)){
-        
+
         if(c!=0.0){
             Matrix d = matrix_alloc(a.n_rows, a.n_cols);
 
@@ -577,7 +577,7 @@ ERL_NIF_TERM nif_divide(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]){
     }
     else if(enif_get(env, argv, "mm", &a, &b)
             && a.n_rows*a.n_cols == b.n_rows*b.n_cols){
-        
+
         Matrix d = matrix_alloc(a.n_rows, a.n_cols);
 
         for(int i = 0; i < a.n_rows*a.n_cols; i++){
@@ -619,7 +619,7 @@ ERL_NIF_TERM nif_transpose(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]){
 
 //arg0: Matrix.
 ERL_NIF_TERM nif_inv(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]){
-    
+
     Matrix a;
     if(!enif_get_matrix(env, argv[0], &a))
         return enif_make_badarg(env);
@@ -635,7 +635,7 @@ ERL_NIF_TERM nif_inv(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]){
     dgetrf_(&N,&N,inv.content,&N,IPIV,&INFO1);
     dgetri_(&N,inv.content,&N,IPIV,WORK,&LWORK,&INFO2);
 
-    
+
     enif_free(IPIV);
     enif_free(WORK);
     ERL_NIF_TERM result;
@@ -707,7 +707,7 @@ ERL_NIF_TERM nif_daxpy(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]){
     if(!enif_get(env, argv, "inmm", &n, &alpha, &x, &y)){
         return enif_make_badarg(env);
     }
-    
+
     if(fmin(x.n_rows, x.n_cols) * fmin(y.n_rows, y.n_cols) != 1){
         //We are not using vectors...
         return enif_make_badarg(env);
@@ -757,7 +757,7 @@ ERL_NIF_TERM nif_dgemm(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]){
 
         return enif_make_badarg(env);
     }
-    
+
     //debug_write_matrix(A);
     //debug_write_matrix(B);
 
@@ -766,7 +766,7 @@ ERL_NIF_TERM nif_dgemm(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]){
 
     cblas_dgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans,
     A.n_rows, B.n_cols, A.n_cols,
-    1.0, A.content, A.n_cols, B.content, B.n_cols, 
+    1.0, A.content, A.n_cols, B.content, B.n_cols,
     0.0, C.content, C.n_cols);
 
     //debug_write_matrix(C);
@@ -775,23 +775,23 @@ ERL_NIF_TERM nif_dgemm(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]){
 }
 
 ErlNifFunc nif_funcs[] = {
-    {"matrix", 1, nif_matrix},
-    {"get", 3, nif_get},
-    {"at", 2, nif_at},
-    {"mtfli", 1, nif_mtfli},
-    {"mtfl", 1, nif_mtfl},
-    {"equals", 2, nif_equals},
-    {"row", 2, nif_row},
-    {"col", 2, nif_col},
-    {"zeros", 2, nif_zeros},
-    {"eye", 1, nif_eye},
-    {"mult", 2, nif_mult},
-    {"add",  2, nif_add},
-    {"sub",  2, nif_sub},
-    {"divide", 2, nif_divide},
-    {"transpose", 1, nif_transpose},
-    {"inv", 1, nif_inv},
-    
+    {"matrix_nif", 1, nif_matrix},
+    {"get_nif", 3, nif_get},
+    {"at_nif", 2, nif_at},
+    {"mtfli_nif", 1, nif_mtfli},
+    {"mtfl_nif", 1, nif_mtfl},
+    {"equals_nif", 2, nif_equals},
+    {"row_nif", 2, nif_row},
+    {"col_nif", 2, nif_col},
+    {"zeros_nif", 2, nif_zeros},
+    {"eye_nif", 1, nif_eye},
+    {"mult_nif", 2, nif_mult},
+    {"add_nif",  2, nif_add},
+    {"sub_nif",  2, nif_sub},
+    {"divide_nif", 2, nif_divide},
+    {"transpose_nif", 1, nif_transpose},
+    {"inv_nif", 1, nif_inv},
+
     //--- BLAS----------
     {"nrm2", 1, nif_dnrm2},
     {"vec_dot", 2, nif_ddot},
