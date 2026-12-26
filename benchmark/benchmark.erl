@@ -27,6 +27,20 @@
     ms :: float()
 }).
 
+
+-doc """
+Generates a list of shapes with given constraints:
+NDimensions (1 -> {..}, 2 -> {..,..}, 3 -> {..,..,..})
+All matching values ({1,1}, {2,2}, ...)
+With values in [MinValue, MaxValue].
+""".
+-spec shape_square_generator(pos_integer(), pos_integer(), pos_integer()) -> [tuple()].
+shape_square_generator(NDimensions, MinValue, MaxValue)
+  when is_integer(NDimensions), NDimensions >= 1,
+       is_integer(MinValue), is_integer(MaxValue),
+       MinValue =< MaxValue ->
+    [list_to_tuple(lists:duplicate(NDimensions, V))|| V <- lists:seq(MinValue, MaxValue)].
+
 -doc """
 Generates a list of shapes with given constraints:
 NDimensions (1 -> {..}, 2 -> {..,..}, 3 -> {..,..,..}) with values
@@ -173,20 +187,28 @@ run()->
         #benchable{
             name = "Matrix generator",
             function = fun numerl:matrix/1,
-            argument_generator = #argument_generator{shapes = shape_full_generator(2, 10, 20), generator = fun random_list/1},
+            argument_generator = #argument_generator{shapes = shape_square_generator(2, 1, 10), generator = fun random_list/1},
             execution_accumulator = #execution_accumulator{accumulator = fun run_500/1, n_executions = 500}
         },
 
         #benchable{
             name = "Inversion",
             function = fun numerl:inv/1,
-            argument_generator = #argument_generator{shapes = shape_full_generator(1, 2, 50), generator = fun random_square_matrix/1},
+            argument_generator = #argument_generator{shapes = shape_full_generator(1, 1, 10), generator = fun random_square_matrix/1},
             execution_accumulator = #execution_accumulator{accumulator = fun run_100/1, n_executions = 100}
         }
     ],
 
+    numerl:enable_nif(),
     write_results_csv(
-        "benchmark/results.csv",
+        "benchmark/results_nif.csv",
+        lists:flatten(
+            lists:map(fun bench/1, Benchables))
+    ),
+
+    numerl:disable_nif(),
+    write_results_csv(
+        "benchmark/results_erl.csv",
         lists:flatten(
             lists:map(fun bench/1, Benchables))
     ).
