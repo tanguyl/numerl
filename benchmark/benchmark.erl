@@ -1,25 +1,8 @@
 -module(benchmark).
 
--export([random_list/1, run/0]).
+-export([run/0, random_list/1]).
 
 -type shape() :: {pos_integer()} | {pos_integer(), pos_integer()} | {pos_integer(), pos_integer(), pos_integer()}.
-
--record(argument_generator, {
-    shapes :: list(shape()),
-    generator :: fun((shape()) -> [tuple()])
-}).
-
--record(execution_accumulator, {
-    accumulator:: fun((fun((...) -> term()))-> term()),
-    n_executions:: pos_integer()
-}).
-
--record(benchable, {
-    name :: string(),
-    function :: fun((...) -> term()),
-    argument_generator :: #argument_generator{},
-    execution_accumulator:: #execution_accumulator{}
-}).
 
 -record(benchmark_result, {
     name :: string(),
@@ -27,210 +10,301 @@
     ms :: float()
 }).
 
+-record(bench_case, {
+    name :: string(),
+    shapes :: [shape()],
+    arg_builder :: fun((shape()) -> [term()]),
+    runner :: fun(([term()], pos_integer()) -> term()),
+    n_executions :: pos_integer()
+}).
 
--doc """
-Generates a list of shapes with given constraints:
-NDimensions (1 -> {..}, 2 -> {..,..}, 3 -> {..,..,..})
-All matching values ({1,1}, {2,2}, ...)
-With values in [MinValue, MaxValue].
-""".
--spec shape_square_generator(pos_integer(), pos_integer(), pos_integer()) -> [tuple()].
-shape_square_generator(NDimensions, MinValue, MaxValue)
-  when is_integer(NDimensions), NDimensions >= 1,
-       is_integer(MinValue), is_integer(MaxValue),
-       MinValue =< MaxValue ->
-    [list_to_tuple(lists:duplicate(NDimensions, V))|| V <- lists:seq(MinValue, MaxValue)].
+%% --- Shape generators ---
 
--doc """
-Generates a list of shapes with given constraints:
-NDimensions (1 -> {..}, 2 -> {..,..}, 3 -> {..,..,..}) with values
-in [MinValue, MaxValue].
-""".
--spec shape_full_generator(pos_integer(), pos_integer(), pos_integer()) -> [tuple()].
-shape_full_generator(NDimensions, MinValue, MaxValue)
-  when is_integer(NDimensions), NDimensions >= 1,
-       is_integer(MinValue), is_integer(MaxValue),
-       MinValue =< MaxValue ->
-    Values = lists:seq(MinValue, MaxValue),
-    [list_to_tuple(Combo) || Combo <- cartesian_product(Values, NDimensions)].
+shape_row_generator(MinValue, MaxValue) when MinValue =< MaxValue ->
+    [{1, V} || V <- lists:seq(MinValue, MaxValue)].
 
-%% Cartesian product of `Values` repeated `N` times (list of lists)
-cartesian_product(_Values, 0) ->
-    [[]];
-cartesian_product(Values, N) when N > 0 ->
-    [[X | Rest] || X <- Values, Rest <- cartesian_product(Values, N - 1)].
+shape_column_generator(MinValue, MaxValue) when MinValue =< MaxValue ->
+    [{V, 1} || V <- lists:seq(MinValue, MaxValue)].
 
+shape_square_generator(1, MinValue, MaxValue) when MinValue =< MaxValue ->
+    [{V} || V <- lists:seq(MinValue, MaxValue)];
+shape_square_generator(2, MinValue, MaxValue) when MinValue =< MaxValue ->
+    [{V, V} || V <- lists:seq(MinValue, MaxValue)];
+shape_square_generator(3, MinValue, MaxValue) when MinValue =< MaxValue ->
+    [{V, V, V} || V <- lists:seq(MinValue, MaxValue)].
 
--doc """
-Generates a random list of lists (inner size M, outer size N).
-""".
--spec random_list(tuple()) -> list().
-random_list({N,M}) ->
-    [
-        [
-            [rand:uniform() || _ <- lists:seq(1,M)] || _ <- lists:seq(1,N)
-        ]
-    ].
+%% --- Data generators ---
 
--doc """
-Generates a random matrix of given shape.
-""".
--spec random_square_matrix(tuple()) -> list().
-random_square_matrix({Size}) ->
-    lists:map(fun numerl:matrix/1, random_list({Size, Size})).
+%% Fixed: returns [[float()]] (N rows, M cols)
+random_list({N, M}) ->
+    [[rand:uniform() || _ <- lists:seq(1, M)] || _ <- lists:seq(1, N)].
 
--doc """
-Run a benchmark.
-""".
-bench(#benchable{
-    name = Name,
-    argument_generator = #argument_generator{shapes = Shapes, generator = Gen},
-    execution_accumulator = #execution_accumulator{accumulator = Accumulator, n_executions = NExecutions}
+random_matrix({Rows, Cols}) ->
+    numerl:matrix(random_list({Rows, Cols})).
+
+%% Slightly diagonally dominant so inv/1 is well-conditioned on random inputs
+random_invertible_matrix({N, N}) ->
+    Base = random_list({N, N}),
+    Rows = [
+        [case I =:= J of
+            true  -> Val + float(N);
+            false -> Val
+        end || {J, Val} <- lists:zip(lists:seq(1, N), Row)]
+        || {I, Row} <- lists:zip(lists:seq(1, N), Base)
+    ],
+    numerl:matrix(Rows).
+
+%% --- Runners ---
+
+run_apply(_Fun, _Args, 0) ->
+    ok;
+run_apply(Fun, Args, N) when N > 0 ->
+    _ = erlang:apply(Fun, Args),
+    run_apply(Fun, Args, N - 1).
+
+run_case(#bench_case{
+    name = _Name,
+    shapes = [],
+    arg_builder = _Build,
+    runner = _Runner,
+    n_executions = _N
 }) ->
-    % Warmup: call multiple times F
-    _ = [timer:tc(Accumulator, Gen(lists:nth(1, Shapes))) || _ <- lists:seq(1,5)],
+    [];
+run_case(#bench_case{
+    name = Name,
+    shapes = [First | _] = Shapes,
+    arg_builder = BuildArgs,
+    runner = Runner,
+    n_executions = NExec
+}) ->
+    %% Warmup on first shape
+    WarmArgs = BuildArgs(First),
+    _ = Runner(WarmArgs, 5),
 
-    lists:map(
-        fun (Shape) ->
-            {Us, _} = timer:tc(Accumulator, Gen(Shape)),
-            #benchmark_result{
-                name = Name,
-                shape = Shape,
-                ms = Us/(1000 * NExecutions)
-            }
-        end,
-        Shapes
-    ).
+    [begin
+        Args = BuildArgs(Shape),
+        {Us, _} = timer:tc(fun() -> Runner(Args, NExec) end),
+        #benchmark_result{
+            name = Name,
+            shape = Shape,
+            ms = Us / (1000 * NExec)
+        }
+    end || Shape <- Shapes].
 
+%% --- Suite ---
 
-%run_1(Fct) ->
-%    fun(Arg0) -> Fct(Arg0) end.
+cases() ->
+    SizesSmall = shape_square_generator(2, 1, 10),
+    SizesMed   = [{1, 1}, {2, 2}, {5, 5}, {10, 10}, {20, 20}, {50, 50}],
+    VecCols    = shape_row_generator(1, 50),
+    VecRows    = shape_column_generator(1, 50),
+    AddFn      = fun(A, B) -> A + B end,
 
-
-%run_10(Fct) ->
-%    fun (Arg0) ->
-%        Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0)
-%    end.
-
-execution_accumulator_100(Fct) ->
-    #execution_accumulator{
-        accumulator =
-        fun (Arg0) ->
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0)
-        end,
-        n_executions = 100
-    }.
-
-
-execution_accumulator_500(Fct) ->
-    #execution_accumulator{
-        accumulator =
-        fun (Arg0) ->
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0),
-            Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0), Fct(Arg0)
-        end,
-        n_executions = 500
-    }.
-
-
-run()->
-    Benchables = [
-        #benchable{
-            name = "Matrix generator",
-            execution_accumulator = execution_accumulator_500(fun numerl:matrix/1),
-            argument_generator = #argument_generator{shapes = shape_square_generator(2, 1, 10), generator = fun random_list/1}
+    [
+        %% Construction & conversion
+        #bench_case{
+            name = "matrix/1 (square)",
+            shapes = SizesSmall,
+            arg_builder = fun(S) -> [random_list(S)] end,
+            runner = fun(Args, N) -> run_apply(fun numerl:matrix/1, Args, N) end,
+            n_executions = 500
+        },
+        #bench_case{
+            name = "matrix/1 (row)",
+            shapes = VecCols,
+            arg_builder = fun(S) -> [random_list(S)] end,
+            runner = fun(Args, N) -> run_apply(fun numerl:matrix/1, Args, N) end,
+            n_executions = 500
+        },
+        #bench_case{
+            name = "matrix/1 (col)",
+            shapes = VecRows,
+            arg_builder = fun(S) -> [random_list(S)] end,
+            runner = fun(Args, N) -> run_apply(fun numerl:matrix/1, Args, N) end,
+            n_executions = 500
+        },
+        #bench_case{
+            name = "rnd_matrix/1",
+            shapes = shape_square_generator(1, 1, 20),
+            arg_builder = fun({N}) -> [N] end,
+            runner = fun(Args, N) -> run_apply(fun numerl:rnd_matrix/1, Args, N) end,
+            n_executions = 200
+        },
+        #bench_case{
+            name = "eye/1",
+            shapes = shape_square_generator(1, 1, 50),
+            arg_builder = fun({N}) -> [N] end,
+            runner = fun(Args, N) -> run_apply(fun numerl:eye/1, Args, N) end,
+            n_executions = 500
+        },
+        #bench_case{
+            name = "zeros/2",
+            shapes = SizesMed,
+            arg_builder = fun({R, C}) -> [R, C] end,
+            runner = fun(Args, N) -> run_apply(fun numerl:zeros/2, Args, N) end,
+            n_executions = 500
+        },
+        #bench_case{
+            name = "mtfl/1",
+            shapes = SizesMed,
+            arg_builder = fun(S) -> [random_matrix(S)] end,
+            runner = fun(Args, N) -> run_apply(fun numerl:mtfl/1, Args, N) end,
+            n_executions = 500
+        },
+        #bench_case{
+            name = "mtfli/1",
+            shapes = SizesMed,
+            arg_builder = fun(S) -> [random_matrix(S)] end,
+            runner = fun(Args, N) -> run_apply(fun numerl:mtfli/1, Args, N) end,
+            n_executions = 500
         },
 
-        #benchable{
-            name = "Inversion",
-            execution_accumulator = execution_accumulator_100(fun numerl:inv/1),
-            argument_generator = #argument_generator{shapes = shape_full_generator(1, 1, 10), generator = fun random_square_matrix/1}
+        %% Indexing & slicing
+        #bench_case{
+            name = "get/3",
+            shapes = SizesMed,
+            arg_builder = fun({R, C} = S) -> [max(1, R div 2), max(1, C div 2), random_matrix(S)] end,
+            runner = fun(Args, N) -> run_apply(fun numerl:get/3, Args, N) end,
+            n_executions = 1000
+        },
+        #bench_case{
+            name = "at/2",
+            shapes = SizesMed,
+            arg_builder = fun({R, C} = S) -> [random_matrix(S), max(1, (R * C) div 2)] end,
+            runner = fun(Args, N) -> run_apply(fun numerl:at/2, Args, N) end,
+            n_executions = 1000
+        },
+        #bench_case{
+            name = "row/2",
+            shapes = SizesMed,
+            arg_builder = fun({R, _C} = S) -> [max(1, R div 2), random_matrix(S)] end,
+            runner = fun(Args, N) -> run_apply(fun numerl:row/2, Args, N) end,
+            n_executions = 500
+        },
+        #bench_case{
+            name = "col/2",
+            shapes = SizesMed,
+            arg_builder = fun({_R, C} = S) -> [max(1, C div 2), random_matrix(S)] end,
+            runner = fun(Args, N) -> run_apply(fun numerl:col/2, Args, N) end,
+            n_executions = 500
+        },
+
+        %% Comparisons & element-wise ops
+        #bench_case{
+            name = "equals/2",
+            shapes = SizesMed,
+            arg_builder = fun(S) -> M = random_matrix(S), [M, M] end,
+            runner = fun(Args, N) -> run_apply(fun numerl:equals/2, Args, N) end,
+            n_executions = 500
+        },
+        #bench_case{
+            name = "element_wise/3",
+            shapes = SizesMed,
+            arg_builder = fun(S) -> [AddFn, random_matrix(S), random_matrix(S)] end,
+            runner = fun(Args, N) -> run_apply(fun numerl:element_wise/3, Args, N) end,
+            n_executions = 200
+        },
+        #bench_case{
+            name = "add/2 (mat+mat)",
+            shapes = SizesMed,
+            arg_builder = fun(S) -> [random_matrix(S), random_matrix(S)] end,
+            runner = fun(Args, N) -> run_apply(fun numerl:add/2, Args, N) end,
+            n_executions = 500
+        },
+        #bench_case{
+            name = "sub/2 (mat-mat)",
+            shapes = SizesMed,
+            arg_builder = fun(S) -> [random_matrix(S), random_matrix(S)] end,
+            runner = fun(Args, N) -> run_apply(fun numerl:sub/2, Args, N) end,
+            n_executions = 500
+        },
+        #bench_case{
+            name = "mult/2 (mat*mat)",
+            shapes = SizesMed,
+            arg_builder = fun(S) -> [random_matrix(S), random_matrix(S)] end,
+            runner = fun(Args, N) -> run_apply(fun numerl:mult/2, Args, N) end,
+            n_executions = 500
+        },
+        #bench_case{
+            name = "divide/2 (mat/mat)",
+            shapes = SizesMed,
+            arg_builder = fun(S) -> [random_matrix(S), random_matrix(S)] end,
+            runner = fun(Args, N) -> run_apply(fun numerl:divide/2, Args, N) end,
+            n_executions = 500
+        },
+
+        %% Linear algebra
+        #bench_case{
+            name = "transpose/1",
+            shapes = SizesMed,
+            arg_builder = fun(S) -> [random_matrix(S)] end,
+            runner = fun(Args, N) -> run_apply(fun numerl:transpose/1, Args, N) end,
+            n_executions = 500
+        },
+        #bench_case{
+            name = "inv/1",
+            shapes = shape_square_generator(2, 1, 10),
+            arg_builder = fun(S) -> [random_invertible_matrix(S)] end,
+            runner = fun(Args, N) -> run_apply(fun numerl:inv/1, Args, N) end,
+            n_executions = 100
+        },
+        #bench_case{
+            name = "nrm2/1",
+            shapes = VecCols,
+            arg_builder = fun(S) -> [random_matrix(S)] end,
+            runner = fun(Args, N) -> run_apply(fun numerl:nrm2/1, Args, N) end,
+            n_executions = 500
+        },
+        #bench_case{
+            name = "vec_dot/2",
+            shapes = VecCols,
+            arg_builder = fun(S) -> [random_matrix(S), random_matrix(S)] end,
+            runner = fun(Args, N) -> run_apply(fun numerl:vec_dot/2, Args, N) end,
+            n_executions = 500
+        },
+        #bench_case{
+            name = "dot/2",
+            shapes = [{2, 2}, {5, 5}, {10, 10}, {20, 20}, {30, 30}],
+            arg_builder = fun(S) -> [random_matrix(S), random_matrix(S)] end,
+            runner = fun(Args, N) -> run_apply(fun numerl:dot/2, Args, N) end,
+            n_executions = 100
+        },
+
+        %% Expression evaluator
+        #bench_case{
+            name = "eval/1 (A + B - C)",
+            shapes = [{2, 2}, {5, 5}, {10, 10}, {20, 20}],
+            arg_builder = fun(S) ->
+                A = random_matrix(S),
+                B = random_matrix(S),
+                C = random_matrix(S),
+                [[A, add, B, sub, C]]
+            end,
+            runner = fun(Args, N) -> run_apply(fun numerl:eval/1, Args, N) end,
+            n_executions = 200
         }
-    ],
+    ].
 
-    numerl:enable_nif(),
-    write_results_csv(
-        "benchmark/results_nif.csv",
-        lists:flatten(
-            lists:map(fun bench/1, Benchables))
-    ),
+run() ->
+    Cases = cases(),
 
-    numerl:disable_nif(),
-    write_results_csv(
-        "benchmark/results_erl.csv",
-        lists:flatten(
-            lists:map(fun bench/1, Benchables))
-    ).
+    _ = numerl:enable_nif(),
+    write_results_csv("benchmark/results_nif.csv", lists:flatmap(fun run_case/1, Cases)),
 
+    _ = numerl:disable_nif(),
+    write_results_csv("benchmark/results_erl.csv", lists:flatmap(fun run_case/1, Cases)).
 
--spec write_results_csv(file:filename_all(), [#benchmark_result{}]) -> ok | {error, term()}.
 write_results_csv(Path, Results) ->
     Header = "name,shape,ms\n",
     Rows = [format_result_row(R) || R <- Results],
     file:write_file(Path, [Header | Rows]).
 
 format_result_row(#benchmark_result{name = Name, shape = Shape, ms = Ms}) ->
-    NameCsv = csv_quote(Name),
-    ShapeCsv = csv_quote(format_shape(Shape)),
-    MsStr = io_lib:format("~.6f", [Ms]),
-    [NameCsv, ",", ShapeCsv, ",", MsStr, "\n"].
+    [
+        csv_quote(Name), ",",
+        csv_quote(format_shape(Shape)), ",",
+        io_lib:format("~.6f", [Ms]), "\n"
+    ].
 
 format_shape(Shape) when is_tuple(Shape) ->
     Dims = [integer_to_list(D) || D <- tuple_to_list(Shape)],
