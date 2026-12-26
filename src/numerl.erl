@@ -4,9 +4,28 @@
 
 -export([
     enable_nif/0, disable_nif/0, is_nif_enabled/0, is_nif_loaded/0,
-    eval/1, eye/1, zeros/2, equals/2, element_wise/3, add/2, sub/2, mult/2, divide/2,
-    matrix/1, rnd_matrix/1, get/3, at/2, mtfli/1, mtfl/1, row/2, col/2,
-    transpose/1, inv/1, nrm2/1, vec_dot/2, dot/2
+    eval/1,
+    eye/1,
+    zeros/2,
+    equals/2,
+    element_wise/3,
+    add/2,
+    sub/2,
+    mult/2,
+    divide/2,
+    matrix/1,
+    rnd_matrix/1,
+    get/3,
+    at/2,
+    mtfli/1,
+    mtfl/1,
+    row/2,
+    col/2,
+    transpose/1,
+    inv/1,
+    nrm2/1,
+    vec_dot/2,
+    dot/2
 ]).
 
 -export_type([m/0]).
