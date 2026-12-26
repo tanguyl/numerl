@@ -236,18 +236,18 @@ Returns the square root of the squared elements's sum from input vector (matrice
 """.
 -spec nrm2(m()) -> float().
 nrm2(Matrix) ->
-    numerl_erl:nrm2(Matrix).
+    dispatch(nrm2, [Matrix]).
 
 -doc"""
 Returns the dot product of vectors L and R (matrices of single column or/and single row).
 """.
 -spec vec_dot(m(), m()) -> float().
 vec_dot(L, R) ->
-    numerl_erl:vec_dot(L, R).
+    dispatch(vec_dot, [L, R]).
 
 -doc """
 Perform the dot product / multiplication of two matrices.
 """.
 -spec dot(m(), m()) -> m().
 dot(L, R) ->
-    numerl_erl:dot(L, R).
+    dispatch(dot, [L, R]).
