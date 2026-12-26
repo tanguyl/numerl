@@ -248,6 +248,94 @@ inv(#matrix{n_cols = 2, n_rows = 2,
                 bin = << (D / Det):64/native-float, (-B / Det):64/native-float, (-C / Det):64/native-float, (A / Det):64/native-float >>
             }
     end;
+inv(#matrix{n_cols = 3, n_rows = 3,
+    bin = <<
+        A:64/native-float, B:64/native-float, C:64/native-float,
+        D:64/native-float, E:64/native-float, F:64/native-float,
+        G:64/native-float, H:64/native-float, I:64/native-float
+    >>
+}) ->
+    % Generated via AI.
+    C11 = E * I - F * H,
+    C12 = -(D * I - F * G),
+    C13 = D * H - E * G,
+
+    C21 = -(B * I - C * H),
+    C22 = A * I - C * G,
+    C23 = -(A * H - B * G),
+
+    C31 = B * F - C * E,
+    C32 = -(A * F - C * D),
+    C33 = A * E - B * D,
+
+    Det = A * C11 + B * C12 + C * C13,
+    if
+        Det =:= 0 -> erlang:error(badarith);
+        true ->
+            %% Adjugate is the transpose of the cofactor matrix, stored row-major.
+            #matrix{
+                n_cols = 3, n_rows = 3,
+                bin = <<
+                    (C11 / Det):64/native-float, (C21 / Det):64/native-float, (C31 / Det):64/native-float,
+                    (C12 / Det):64/native-float, (C22 / Det):64/native-float, (C32 / Det):64/native-float,
+                    (C13 / Det):64/native-float, (C23 / Det):64/native-float, (C33 / Det):64/native-float
+                >>
+            }
+    end;
+inv(#matrix{n_cols = 4, n_rows = 4,
+    bin = <<
+        A00:64/native-float, A01:64/native-float, A02:64/native-float, A03:64/native-float,
+        A10:64/native-float, A11:64/native-float, A12:64/native-float, A13:64/native-float,
+        A20:64/native-float, A21:64/native-float, A22:64/native-float, A23:64/native-float,
+        A30:64/native-float, A31:64/native-float, A32:64/native-float, A33:64/native-float
+    >>
+}) ->
+    %% 2x2 sub-determinants of the top two rows
+    S0 = A00 * A11 - A10 * A01,
+    S1 = A00 * A12 - A10 * A02,
+    S2 = A00 * A13 - A10 * A03,
+    S3 = A01 * A12 - A11 * A02,
+    S4 = A01 * A13 - A11 * A03,
+    S5 = A02 * A13 - A12 * A03,
+
+    %% 2x2 sub-determinants of the bottom two rows
+    C5 = A22 * A33 - A32 * A23,
+    C4 = A21 * A33 - A31 * A23,
+    C3 = A21 * A32 - A31 * A22,
+    C2 = A20 * A33 - A30 * A23,
+    C1 = A20 * A32 - A30 * A22,
+    C0 = A20 * A31 - A30 * A21,
+
+    Det = S0 * C5 - S1 * C4 + S2 * C3 + S3 * C2 - S4 * C1 + S5 * C0,
+    if
+        Det == 0.0 -> erlang:error(badarith);
+        true ->
+            InvDet = 1.0 / Det,
+            #matrix{
+                n_cols = 4, n_rows = 4,
+                bin = <<
+                    (( A11 * C5 - A12 * C4 + A13 * C3) * InvDet):64/native-float,
+                    ((-A01 * C5 + A02 * C4 - A03 * C3) * InvDet):64/native-float,
+                    (( A31 * S5 - A32 * S4 + A33 * S3) * InvDet):64/native-float,
+                    ((-A21 * S5 + A22 * S4 - A23 * S3) * InvDet):64/native-float,
+
+                    ((-A10 * C5 + A12 * C2 - A13 * C1) * InvDet):64/native-float,
+                    (( A00 * C5 - A02 * C2 + A03 * C1) * InvDet):64/native-float,
+                    ((-A30 * S5 + A32 * S2 - A33 * S1) * InvDet):64/native-float,
+                    (( A20 * S5 - A22 * S2 + A23 * S1) * InvDet):64/native-float,
+
+                    (( A10 * C4 - A11 * C2 + A13 * C0) * InvDet):64/native-float,
+                    ((-A00 * C4 + A01 * C2 - A03 * C0) * InvDet):64/native-float,
+                    (( A30 * S4 - A31 * S2 + A33 * S0) * InvDet):64/native-float,
+                    ((-A20 * S4 + A21 * S2 - A23 * S0) * InvDet):64/native-float,
+
+                    ((-A10 * C3 + A11 * C1 - A12 * C0) * InvDet):64/native-float,
+                    (( A00 * C3 - A01 * C1 + A02 * C0) * InvDet):64/native-float,
+                    ((-A30 * S3 + A31 * S1 - A32 * S0) * InvDet):64/native-float,
+                    (( A20 * S3 - A21 * S1 + A22 * S0) * InvDet):64/native-float
+                >>
+            }
+    end;
 inv(#matrix{n_cols = N, n_rows = N, bin = ABinary}) ->
     % Use Gauss Jordan: create matrix B = [A | I], operate to obtain [I | A-1].
     B = [
