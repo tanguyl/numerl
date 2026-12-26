@@ -1,11 +1,6 @@
 -module(numerl_tests).
 -include_lib("eunit/include/eunit.hrl").
-
--record(matrix, {
-    n_rows :: non_neg_integer(),
-    n_cols :: non_neg_integer(),
-    bin    :: binary()
-}).
+-include("numerl.hrl").
 
 issue_16_repeat_test()->
     Loop =
@@ -49,12 +44,11 @@ get_test() ->
 
 at_test()->
     +0.0 = numerl:at(numerl:matrix([[1,0]]), 2),
-    2.0 = numerl:at(numerl:matrix([[2,3,4]]), 1).
-    %3.0 = numerl:at(2, numerl:matrix([[2,3,4]])).
+    2.0 = numerl:at(numerl:matrix([[2,3,4]]), 1),
+    3.0 = numerl:at(2, numerl:matrix([[2,3,4]])).
 
 mtfli_test()->
-    [1,2,3] = numerl:mtfli(numerl:matrix([[1.1, 2.9, 3]])),
-    [1,2,3] = numerl:mtil(numerl:matrix([[1.1, 2.9, 3]])).
+    [1,2,3] = numerl:mtfli(numerl:matrix([[1.1, 2.9, 3]])).
 
 mtfl_test()->
     [1.1,2.1,3.4] = numerl:mtfl(numerl:matrix([[1.1, 2.1, 3.4]])).

@@ -30,6 +30,7 @@ ERL_NIF_TERM atom_nok;
 ERL_NIF_TERM atom_true;
 ERL_NIF_TERM atom_false;
 ERL_NIF_TERM atom_matrix;
+ERL_NIF_TERM atom_badarith;
 const int CSTE_TIMESLICE = 5;
 
 ErlNifResourceType *MULT_YIELDING_ARG = NULL;
@@ -39,6 +40,7 @@ int load(ErlNifEnv* env, void** priv_data, ERL_NIF_TERM load_info){
     atom_true = enif_make_atom(env, "true\0");
     atom_false = enif_make_atom(env, "false\0");
     atom_matrix = enif_make_atom(env, "matrix\0");
+    atom_badarith = enif_make_atom(env, "badarith\0");
     return 0;
 }
 
@@ -574,6 +576,7 @@ ERL_NIF_TERM nif_divide(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]){
             enif_consume_timeslice(env, a.n_cols*a.n_rows / 100);
             return matrix_to_erl(env, d);
         }
+        else return enif_raise_exception(env, atom_badarith);
     }
     else if(enif_get(env, argv, "mm", &a, &b)
             && a.n_rows*a.n_cols == b.n_rows*b.n_cols){
@@ -582,7 +585,7 @@ ERL_NIF_TERM nif_divide(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]){
 
         for(int i = 0; i < a.n_rows*a.n_cols; i++){
             if(b.content[i] == 0.0){
-                return enif_make_badarg(env);
+                return enif_raise_exception(env, atom_badarith);
             }
             else{
                 d.content[i] = a.content[i] / b.content[i];
@@ -775,22 +778,22 @@ ERL_NIF_TERM nif_dgemm(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]){
 }
 
 ErlNifFunc nif_funcs[] = {
-    {"matrix_nif", 1, nif_matrix},
-    {"get_nif", 3, nif_get},
-    {"at_nif", 2, nif_at},
-    {"mtfli_nif", 1, nif_mtfli},
-    {"mtfl_nif", 1, nif_mtfl},
-    {"equals_nif", 2, nif_equals},
-    {"row_nif", 2, nif_row},
-    {"col_nif", 2, nif_col},
-    {"zeros_nif", 2, nif_zeros},
-    {"eye_nif", 1, nif_eye},
-    {"mult_nif", 2, nif_mult},
-    {"add_nif",  2, nif_add},
-    {"sub_nif",  2, nif_sub},
-    {"divide_nif", 2, nif_divide},
-    {"transpose_nif", 1, nif_transpose},
-    {"inv_nif", 1, nif_inv},
+    {"matrix", 1, nif_matrix},
+    {"get", 3, nif_get},
+    {"at", 2, nif_at},
+    {"mtfli", 1, nif_mtfli},
+    {"mtfl", 1, nif_mtfl},
+    {"equals", 2, nif_equals},
+    {"row", 2, nif_row},
+    {"col", 2, nif_col},
+    {"zeros", 2, nif_zeros},
+    {"eye", 1, nif_eye},
+    {"mult", 2, nif_mult},
+    {"add",  2, nif_add},
+    {"sub",  2, nif_sub},
+    {"divide", 2, nif_divide},
+    {"transpose", 1, nif_transpose},
+    {"inv", 1, nif_inv},
 
     //--- BLAS----------
     {"nrm2", 1, nif_dnrm2},
@@ -798,4 +801,4 @@ ErlNifFunc nif_funcs[] = {
     {"dot", 2, nif_dgemm}
 };
 
-ERL_NIF_INIT(numerl, nif_funcs, load, NULL, upgrade, NULL)
+ERL_NIF_INIT(numerl_nif, nif_funcs, load, NULL, upgrade, NULL)
