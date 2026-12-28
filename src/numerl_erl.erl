@@ -12,10 +12,6 @@
     col/2,
     equals/2,
     element_wise/3,
-    add/2,
-    sub/2,
-    divide/2,
-    mult/2,
     transpose/1,
     eye/1,
     zeros/2,
@@ -102,7 +98,7 @@ Returns as a matrix, the N'th column (1-based) of a matrix.
 -spec col(pos_integer(), m()) -> m().
 col(N, #matrix{n_cols = NCols, n_rows = NRows, bin = Binary}) when N > 0, N =< NCols ->
     ColOffset = (NCols - 1) * 8,
-    RowBytes = NRows * 8,
+    RowBytes = NCols * 8,
     ColBinary = << <<(binary:part(Binary, RowIdx * RowBytes + ColOffset, 8))/binary>> || RowIdx <- lists:seq(0, NRows - 1) >>,
     #matrix{n_cols = 1, n_rows = NRows, bin = ColBinary};
 col(_, _) ->
@@ -131,69 +127,38 @@ float_eq(A, B, AbsTol) ->
 Perform the provided function (of float input) element-wise on L,R inputs of matrices / number.
 At least one of L or R needs to be a matrix.
 """.
--spec element_wise
-    (fun((float(), float()) -> float()), m(), m()) -> m();
-    (fun((float(), float()) -> float()), float(), m()) -> m();
-    (fun((float(), float()) -> float()), m(), float()) -> m().
-element_wise(F, Number, #matrix{bin = Binary} = Matrix) when is_function(F, 2), is_number(Number) ->
-    ResultBinary = << <<(F(float(Number), Extracted)):64/native-float>> || <<Extracted:64/native-float>> <= Binary >>,
+-spec element_wise (fun((float(), float()) -> float())| atom(), m() | float(), m() | float()) -> m().
+element_wise(FunctionName, L, R) when is_atom(FunctionName) ->
+    Function = case FunctionName of
+        add -> fun(A,B) -> A + B end;
+        sub -> fun(A,B) -> A - B end;
+        divide -> fun(A,B) -> A / B end;
+        mult -> fun(A,B) -> A * B end
+    end,
+    element_wise(Function, L, R);
+
+element_wise(F, L, R) when is_function(F, 2), is_float(L), is_float(R) ->
+    #matrix{n_cols = 1, n_rows = 1, bin = << <<(F(L,R)):64/native-float>> >>};
+element_wise(F, Number, #matrix{bin = Binary} = Matrix) when is_function(F, 2), is_float(Number) ->
+    ResultBinary = << <<(F(Number, Extracted)):64/native-float>> || <<Extracted:64/native-float>> <= Binary >>,
     Matrix#matrix{bin = ResultBinary};
-element_wise(F, #matrix{bin = Binary} = Matrix, Number) when is_function(F, 2), is_number(Number) ->
-    ResultBinary = << <<(F(Extracted, float(Number))):64/native-float>> || <<Extracted:64/native-float>> <= Binary >>,
+element_wise(F, #matrix{bin = Binary} = Matrix, Number) when is_function(F, 2), is_float(Number) ->
+    ResultBinary = << <<(F(Extracted, Number)):64/native-float>> || <<Extracted:64/native-float>> <= Binary >>,
     Matrix#matrix{bin = ResultBinary};
 element_wise(
     F,
-    #matrix{n_cols = LNCols, n_rows = LNRows} = LMatrix,
-    #matrix{n_cols = RNCols, n_rows = RNRows} = RMatrix
-) when
-    LNCols =:= RNCols,
-    LNRows =:= RNRows
-->
+    #matrix{n_cols = NCols, n_rows = NRows} = LMatrix,
+    #matrix{n_cols = NCols, n_rows = NRows} = RMatrix
+) ->
     ResultBinary = <<
         <<(F(at(Offset, LMatrix), at(Offset, RMatrix))):64/native-float>>
-        || Offset <- lists:seq(1, LNCols * RNRows)
+        || Offset <- lists:seq(1, NCols * NRows)
     >>,
     LMatrix#matrix{bin = ResultBinary}.
 
--doc """
-Perform element-wise addition of two matrices, or a number with a matrix.
-""".
--spec add
-    (m(), m()) -> m();
-    (number(), m()) -> m();
-    (m(), number()) -> m().
-add(L, R) ->
-    element_wise(fun(A, B) -> A + B end, L, R).
-
--doc """
-Perform element-wise substraction of two matrices, or a number with a matrix.
-""".
--spec sub
-    (m(), m()) -> m();
-    (number(), m()) -> m();
-    (m(), number()) -> m().
-sub(L, R) ->
-    element_wise(fun(A, B) -> A - B end, L, R).
-
--doc """
-Perform element-wise division of two matrices, or a number with a matrix.
-""".
--spec divide
-    (m(), m()) -> m();
-    (number(), m()) -> m();
-    (m(), number()) -> m().
-divide(L, R) ->
-    element_wise(fun(A, B) -> A / B end, L, R).
-
--doc """
-Perform elment-wise multiplication of two matrices, or a number with a matrix.
-""".
--spec mult
-    (m(), m()) -> m();
-    (number(), m()) -> m();
-    (m(), number()) -> m().
-mult(L, R) ->
-    element_wise(fun(A, B) -> A * B end, L, R).
+divide(L,R) -> element_wise(divide, L, R).
+sub(L,R) -> element_wise(sub, L, R).
+mult(L,R) -> element_wise(mult, L, R).
 
 -doc """
 Transposes input matrix.

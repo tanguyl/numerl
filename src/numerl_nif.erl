@@ -11,10 +11,7 @@
     row/2,
     col/2,
     equals/2,
-    add/2,
-    sub/2,
-    divide/2,
-    mult/2,
+    element_wise/3,
     transpose/1,
     eye/1,
     zeros/2,
@@ -40,22 +37,51 @@ init() ->
     SoName = filename:join(Dir, "numerl_nif"),
     erlang:load_nif(SoName, 0).
 
-matrix(_) -> nif_not_loaded.
-get(_, _, _) -> nif_not_loaded.
-at(_, _) -> nif_not_loaded.
-mtfli(_) -> nif_not_loaded.
-mtfl(_) -> nif_not_loaded.
-row(_, _) -> nif_not_loaded.
-col(_, _) -> nif_not_loaded.
-equals(_, _) -> nif_not_loaded.
-add(_, _) -> nif_not_loaded.
-sub(_, _) -> nif_not_loaded.
-divide(_, _) -> nif_not_loaded.
-mult(_, _) -> nif_not_loaded.
-transpose(_) -> nif_not_loaded.
-eye(_) -> nif_not_loaded.
-zeros(_, _) -> nif_not_loaded.
-inv(_) -> nif_not_loaded.
-nrm2(_) -> nif_not_loaded.
-vec_dot(_,_) -> nif_not_loaded.
-dot(_,_) -> nif_not_loaded.
+matrix(A) ->
+    io:format("Nif called but not loaded - calling Erlang implementation~n"),
+    numerl_erl:matrix(A).
+get(A, B, C) ->
+    io:format("Nif called but not loaded - calling Erlang implementation~n"),
+    numerl_erl:get(A, B, C).
+at(A, B) ->
+    io:format("Nif called but not loaded - calling Erlang implementation~n"),
+    numerl_erl:at(A, B).
+mtfli(A) ->
+    io:format("Nif called but not loaded - calling Erlang implementation~n"),
+    numerl_erl:mtfli(A).
+mtfl(A) ->
+    io:format("Nif called but not loaded - calling Erlang implementation~n"),
+    numerl_erl:mtfl(A).
+row(A, B) ->
+    io:format("Nif called but not loaded - calling Erlang implementation~n"),
+    numerl_erl:row(A, B).
+col(A, B) ->
+    io:format("Nif called but not loaded - calling Erlang implementation~n"),
+    numerl_erl:col(A, B).
+equals(A, B) ->
+    io:format("Nif called but not loaded - calling Erlang implementation~n"),
+    numerl_erl:equals(A, B).
+element_wise(A, B, C) ->
+    io:format("Nif called but not loaded - calling Erlang implementation~n"),
+    numerl_erl:element_wise(A, B, C).
+transpose(A) ->
+    io:format("Nif called but not loaded - calling Erlang implementation~n"),
+    numerl_erl:transpose(A).
+eye(A) ->
+    io:format("Nif called but not loaded - calling Erlang implementation~n"),
+    numerl_erl:eye(A).
+zeros(A, B) ->
+    io:format("Nif called but not loaded - calling Erlang implementation~n"),
+    numerl_erl:zeros(A, B).
+inv(A) ->
+    io:format("Nif called but not loaded - calling Erlang implementation~n"),
+    numerl_erl:inv(A).
+nrm2(A) ->
+    io:format("Nif called but not loaded - calling Erlang implementation~n"),
+    numerl_erl:nrm2(A).
+vec_dot(A, B) ->
+    io:format("Nif called but not loaded - calling Erlang implementation~n"),
+    numerl_erl:vec_dot(A, B).
+dot(A, B) ->
+    io:format("Nif called but not loaded - calling Erlang implementation~n"),
+    numerl_erl:dot(A, B).

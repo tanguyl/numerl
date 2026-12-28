@@ -153,63 +153,44 @@ equals(M1, M2) ->
     dispatch(equals, [M1, M2]).
 
 -doc """
-Perform the provided function (of float input) element-wise on L,R inputs of matrices / number.
-At least one of L or R needs to be a matrix.
+element_wise(Function, L, R)
+Executes Function over L and R; float or matrices of same size.
+Function can be one of the following atoms: add, divide, mult, div.
+It can also be an erlang fun; for which the erlang backend is always used.
 """.
--spec element_wise
-    (fun((float(), float()) -> float()), m(), m()) -> m();
-    (fun((float(), float()) -> float()), float(), m()) -> m();
-    (fun((float(), float()) -> float()), m(), float()) -> m().
+-spec element_wise (fun((float(), float()) -> float()) | atom(), m() | float(), m() | float()) -> m().
+element_wise(F, L, R) when is_atom(F)->
+    dispatch(element_wise, [F, L, R]);
 element_wise(F, L, R) ->
-    numerl_erl:element_wise(F, L, R).
+   numerl_erl:element_wise(F,L,R).
 
 -doc """
 Perform element-wise addition of two matrices, or a number with a matrix.
 """.
--spec add
-    (m(), m()) -> m();
-    (number(), m()) -> m();
-    (m(), number()) -> m().
-add(L, R) when is_number(L) ->
-    dispatch(add, [R, L]);
+-spec add (m() | float(), m() | float()) -> m().
 add(L,R) ->
-    dispatch(add, [L,R]).
+    element_wise(add, L, R).
 
 -doc """
 Perform element-wise substraction of two matrices, or a number with a matrix.
 """.
--spec sub
-    (m(), m()) -> m();
-    (number(), m()) -> m();
-    (m(), number()) -> m().
-sub(L, R) when is_number(L) ->
-    dispatch(sub, [R, L]);
+-spec sub (m() | float(), m() | float()) -> m().
 sub(L,R) ->
-    dispatch(sub, [L,R]).
+    element_wise(sub, L, R).
 
 -doc """
 Perform element-wise division of two matrices, or a number with a matrix.
 """.
--spec divide
-    (m(), m()) -> m();
-    (number(), m()) -> m();
-    (m(), number()) -> m().
-divide(L, R) when is_number(L) ->
-    dispatch(divide, [R, L]);
+-spec divide  (m() | float(), m() | float()) -> m().
 divide(L,R) ->
-    dispatch(divide, [L,R]).
+    element_wise(divide, L, R).
 
 -doc """
 Perform elment-wise multiplication of two matrices, or a number with a matrix.
 """.
--spec mult
-    (m(), m()) -> m();
-    (number(), m()) -> m();
-    (m(), number()) -> m().
-mult(L, R) when is_number(L) ->
-    dispatch(mult, [R, L]);
+-spec mult (m() | float(), m() | float()) -> m().
 mult(L,R) ->
-    dispatch(mult, [L,R]).
+    element_wise(mult, L, R).
 
 -doc """
 Transposes input matrix.
