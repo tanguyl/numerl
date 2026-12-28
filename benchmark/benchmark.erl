@@ -20,18 +20,18 @@
 
 %% --- Shape generators ---
 
-shape_row_generator(MinValue, MaxValue) when MinValue =< MaxValue ->
-    [{1, V} || V <- lists:seq(MinValue, MaxValue)].
+shape_row_generator(MinValue, MaxValue, Step) when MinValue =< MaxValue ->
+    [{1, V} || V <- lists:seq(MinValue, MaxValue, Step)].
 
-shape_column_generator(MinValue, MaxValue) when MinValue =< MaxValue ->
-    [{V, 1} || V <- lists:seq(MinValue, MaxValue)].
+shape_column_generator(MinValue, MaxValue, Step) when MinValue =< MaxValue ->
+    [{V, 1} || V <- lists:seq(MinValue, MaxValue, Step)].
 
-shape_square_generator(1, MinValue, MaxValue) when MinValue =< MaxValue ->
-    [{V} || V <- lists:seq(MinValue, MaxValue)];
-shape_square_generator(2, MinValue, MaxValue) when MinValue =< MaxValue ->
-    [{V, V} || V <- lists:seq(MinValue, MaxValue)];
-shape_square_generator(3, MinValue, MaxValue) when MinValue =< MaxValue ->
-    [{V, V, V} || V <- lists:seq(MinValue, MaxValue)].
+shape_square_generator(1, MinValue, MaxValue, Step) when MinValue =< MaxValue ->
+    [{V} || V <- lists:seq(MinValue, MaxValue, Step)];
+shape_square_generator(2, MinValue, MaxValue, Step) when MinValue =< MaxValue ->
+    [{V, V} || V <- lists:seq(MinValue, MaxValue, Step)];
+shape_square_generator(3, MinValue, MaxValue, Step) when MinValue =< MaxValue ->
+    [{V, V, V} || V <- lists:seq(MinValue, MaxValue, Step)].
 
 %% --- Data generators ---
 
@@ -94,10 +94,10 @@ run_case(#bench_case{
 %% --- Suite ---
 
 cases() ->
-    SizesSmall = shape_square_generator(2, 1, 10),
+    SizesSmall = shape_square_generator(2, 1, 10, 1),
     SizesMed   = [{1, 1}, {2, 2}, {5, 5}, {10, 10}, {20, 20}, {50, 50}],
-    VecCols    = shape_row_generator(1, 50),
-    VecRows    = shape_column_generator(1, 50),
+    VecCols    = shape_row_generator(1, 50, 5),
+    VecRows    = shape_column_generator(1, 50, 5),
     AddFn      = fun(A, B) -> A + B end,
 
     [
@@ -125,14 +125,14 @@ cases() ->
         },
         #bench_case{
             name = "rnd_matrix/1",
-            shapes = shape_square_generator(1, 1, 20),
+            shapes = shape_square_generator(1, 1, 20, 2),
             arg_builder = fun({N}) -> [N] end,
             runner = fun(Args, N) -> run_apply(fun numerl:rnd_matrix/1, Args, N) end,
             n_executions = 200
         },
         #bench_case{
             name = "eye/1",
-            shapes = shape_square_generator(1, 1, 50),
+            shapes = shape_square_generator(1, 1, 50, 10),
             arg_builder = fun({N}) -> [N] end,
             runner = fun(Args, N) -> run_apply(fun numerl:eye/1, Args, N) end,
             n_executions = 500
@@ -243,7 +243,7 @@ cases() ->
         },
         #bench_case{
             name = "inv/1",
-            shapes = shape_square_generator(2, 1, 10),
+            shapes = shape_square_generator(2, 1, 10, 1),
             arg_builder = fun(S) -> [random_invertible_matrix(S)] end,
             runner = fun(Args, N) -> run_apply(fun numerl:inv/1, Args, N) end,
             n_executions = 100
