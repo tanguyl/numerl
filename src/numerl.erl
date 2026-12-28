@@ -170,8 +170,10 @@ Perform element-wise addition of two matrices, or a number with a matrix.
     (m(), m()) -> m();
     (number(), m()) -> m();
     (m(), number()) -> m().
-add(L, R) ->
-    dispatch(add, [L, R]).
+add(L, R) when is_number(L) ->
+    dispatch(add, [R, L]);
+add(L,R) ->
+    dispatch(add, [L,R]).
 
 -doc """
 Perform element-wise substraction of two matrices, or a number with a matrix.
@@ -180,8 +182,10 @@ Perform element-wise substraction of two matrices, or a number with a matrix.
     (m(), m()) -> m();
     (number(), m()) -> m();
     (m(), number()) -> m().
-sub(L, R) ->
-    dispatch(sub, [L, R]).
+sub(L, R) when is_number(L) ->
+    dispatch(sub, [R, L]);
+sub(L,R) ->
+    dispatch(sub, [L,R]).
 
 -doc """
 Perform element-wise division of two matrices, or a number with a matrix.
@@ -190,8 +194,10 @@ Perform element-wise division of two matrices, or a number with a matrix.
     (m(), m()) -> m();
     (number(), m()) -> m();
     (m(), number()) -> m().
-divide(L, R) ->
-    dispatch(divide, [L, R]).
+divide(L, R) when is_number(L) ->
+    dispatch(divide, [R, L]);
+divide(L,R) ->
+    dispatch(divide, [L,R]).
 
 -doc """
 Perform elment-wise multiplication of two matrices, or a number with a matrix.
@@ -200,8 +206,10 @@ Perform elment-wise multiplication of two matrices, or a number with a matrix.
     (m(), m()) -> m();
     (number(), m()) -> m();
     (m(), number()) -> m().
-mult(L, R) ->
-    dispatch(mult, [L, R]).
+mult(L, R) when is_number(L) ->
+    dispatch(mult, [R, L]);
+mult(L,R) ->
+    dispatch(mult, [L,R]).
 
 -doc """
 Transposes input matrix.
