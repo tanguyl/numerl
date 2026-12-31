@@ -582,7 +582,6 @@ ERL_NIF_TERM nif_inv(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]){
 
     int N = a.n_rows;
     int *IPIV = enif_alloc(sizeof(int)*N);
-    double* WORK = enif_alloc(sizeof(int)*N*N);
     int INFO1, INFO2;
 
     INFO1 = LAPACKE_dgetrf(LAPACK_ROW_MAJOR, N, N,inv.content, N , IPIV);
