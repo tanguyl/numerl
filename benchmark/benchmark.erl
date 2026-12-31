@@ -98,7 +98,7 @@ cases() ->
     SizesMed   = [{1, 1}, {2, 2}, {5, 5}, {10, 10}, {20, 20}, {50, 50}],
     VecCols    = shape_row_generator(1, 50, 5),
     VecRows    = shape_column_generator(1, 50, 5),
-    AddFn      = fun(A, B) -> A + B end,
+    AddFn      = add,
 
     [
         %% Construction & conversion
