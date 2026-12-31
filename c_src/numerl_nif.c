@@ -3,6 +3,7 @@
 #include <string.h>
 #include <math.h>
 #include <cblas.h>
+#include <stdbool.h>
 
 
 /*
@@ -30,6 +31,13 @@ ERL_NIF_TERM atom_nok;
 ERL_NIF_TERM atom_true;
 ERL_NIF_TERM atom_false;
 ERL_NIF_TERM atom_matrix;
+ERL_NIF_TERM atom_badarith;
+
+ERL_NIF_TERM atom_add;
+ERL_NIF_TERM atom_sub;
+ERL_NIF_TERM atom_mult;
+ERL_NIF_TERM atom_div;
+
 const int CSTE_TIMESLICE = 5;
 
 ErlNifResourceType *MULT_YIELDING_ARG = NULL;
@@ -39,6 +47,12 @@ int load(ErlNifEnv* env, void** priv_data, ERL_NIF_TERM load_info){
     atom_true = enif_make_atom(env, "true\0");
     atom_false = enif_make_atom(env, "false\0");
     atom_matrix = enif_make_atom(env, "matrix\0");
+    atom_badarith = enif_make_atom(env, "badarith\0");
+
+    atom_add = enif_make_atom(env, "add\0");
+    atom_sub = enif_make_atom(env, "sub\0");
+    atom_mult = enif_make_atom(env, "mult\0");
+    atom_div = enif_make_atom(env, "divide\0");
     return 0;
 }
 
@@ -416,7 +430,7 @@ ERL_NIF_TERM nif_col(ErlNifEnv * env, int argc, const ERL_NIF_TERM argv[]){
     Matrix col = matrix_alloc(matrix.n_rows, 1);
 
     for(int i = 0; i < matrix.n_rows; i++){
-        col.content[i] = matrix.content[i * matrix.n_rows + col_req];
+        col.content[i] = matrix.content[i * matrix.n_cols + col_req];
     }
 
     enif_consume_timeslice(env, CSTE_TIMESLICE);
@@ -458,141 +472,89 @@ ERL_NIF_TERM nif_eye(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]){
     return matrix_to_erl(env, a);
 }
 
-//Either element-wise multiplication, or multiplication of a matrix by a number.
-ERL_NIF_TERM nif_mult(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]){
 
-    Matrix a,b;
-    double c;
+typedef enum { OP_ADD, OP_SUB, OP_MUL, OP_DIV } bin_op_t;
 
-    if(enif_get(env, argv, "mn", &a, &c)){
-        Matrix d = matrix_alloc(a.n_rows, a.n_cols);
+static int parse_op(ErlNifEnv *env, ERL_NIF_TERM atom, bin_op_t *out) {
+    if (enif_is_identical(atom, atom_add))  { *out = OP_ADD; return 1; }
+    if (enif_is_identical(atom, atom_sub))  { *out = OP_SUB; return 1; }
+    if (enif_is_identical(atom, atom_mult)) { *out = OP_MUL; return 1; }
+    if (enif_is_identical(atom, atom_div))  { *out = OP_DIV; return 1; }
+    return 0;
+}
 
-        for(int i = 0; i<a.n_cols*a.n_rows; i++){
-            d.content[i] = a.content[i] * c;
-        }
-
-        enif_consume_timeslice(env, a.n_cols*a.n_rows / 100);
-        return matrix_to_erl(env, d);
+int apply_binary_pp(const bin_op_t bin_op, const double *restrict l, const double *restrict r, double *restrict d, int n_its){
+    int success = 1;
+    switch(bin_op){
+        case OP_ADD: for(int i=0; i<n_its; i++) d[i] = l[i] + r[i]; break;
+        case OP_SUB: for(int i=0; i<n_its; i++) d[i] = l[i] - r[i]; break;
+        case OP_MUL: for(int i=0; i<n_its; i++) d[i] = l[i] * r[i]; break;
+        case OP_DIV: for(int i=0; i<n_its; i++) d[i] = l[i] / r[i]; break;
+        default: success = 0; break;
     }
-    else
-    if(enif_get(env, argv, "mm", &a, &b)
-            && a.n_rows*a.n_cols == b.n_rows*b.n_cols){
+    return success;
+}
 
-        Matrix d = matrix_alloc(a.n_rows, a.n_cols);
-
-        for(int i = 0; i < a.n_rows*a.n_cols; i++){
-            d.content[i] = a.content[i] * b.content[i];
-        }
-
-        enif_consume_timeslice(env, a.n_cols*a.n_rows / 100);
-        return matrix_to_erl(env, d);
+int apply_binary_pv(const bin_op_t bin_op, const double *restrict l, const double r, double *restrict d, int n_its){
+    int success = 1;
+    switch(bin_op){
+        case OP_ADD: for(int i=0; i<n_its; i++) d[i] = l[i] + r; break;
+        case OP_SUB: for(int i=0; i<n_its; i++) d[i] = l[i] - r; break;
+        case OP_MUL: for(int i=0; i<n_its; i++) d[i] = l[i] * r; break;
+        case OP_DIV: for(int i=0; i<n_its; i++) d[i] = l[i] / r; break;
+        default: success = 0; break;
     }
-
-    return enif_make_badarg(env);
+    return success;
 }
 
 
-//Either element-wise addition, or addition of a matrix by a number.
-ERL_NIF_TERM nif_add(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]){
-
-    Matrix a,b;
-    double c;
-
-    if(enif_get(env, argv, "mn", &a, &c)){
-        Matrix d = matrix_alloc(a.n_rows, a.n_cols);
-
-        for(int i = 0; i<a.n_cols*a.n_rows; i++){
-            d.content[i] = a.content[i] + c;
-        }
-
-        enif_consume_timeslice(env, a.n_cols*a.n_rows / 100);
-        return matrix_to_erl(env, d);
+int apply_binary_vp(const bin_op_t bin_op, const double l, const double *restrict r, double *restrict d, int n_its){
+    int success = 1;
+    switch(bin_op){
+        case OP_ADD: for(int i=0; i<n_its; i++) d[i] = l + r[i]; break;
+        case OP_SUB: for(int i=0; i<n_its; i++) d[i] = l - r[i]; break;
+        case OP_MUL: for(int i=0; i<n_its; i++) d[i] = l * r[i]; break;
+        case OP_DIV: for(int i=0; i<n_its; i++) d[i] = l / r[i]; break;
+        default: success = 0; break;
     }
-    else
-    if(enif_get(env, argv, "mm", &a, &b)
-            && a.n_rows*a.n_cols == b.n_rows*b.n_cols){
-
-        Matrix d = matrix_alloc(a.n_rows, a.n_cols);
-
-        for(int i = 0; i < a.n_rows*a.n_cols; i++){
-            d.content[i] = a.content[i] + b.content[i];
-        }
-        enif_consume_timeslice(env, a.n_cols*a.n_rows / 100);
-        return matrix_to_erl(env, d);
-    }
-
-    return enif_make_badarg(env);
+    return success;
 }
 
+//Either element-wise operation.
+ERL_NIF_TERM nif_element_wise(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]){
 
-//Either element-wise subtraction, or subtraction of a matrix by a number.
-ERL_NIF_TERM nif_sub(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]){
+    bin_op_t bin_op;
+    Matrix lm = {0}, rm = {0};
+    double ld, rd;
 
-    Matrix a,b;
-    double c;
+    if (
+        argc != 3
+        || ! parse_op(env, argv[0], &bin_op)
+        || !(enif_get_matrix(env, argv[1], &lm) || enif_get_double(env, argv[1], &ld))
+        || !(enif_get_matrix(env, argv[2], &rm) || enif_get_double(env, argv[2], &rd))
+    ) return enif_make_badarg(env);
 
-    if(enif_get(env, argv, "mn", &a, &c)){
-        Matrix d = matrix_alloc(a.n_rows, a.n_cols);
-
-        for(int i = 0; i<a.n_cols*a.n_rows; i++){
-            d.content[i] = a.content[i] - c;
+    Matrix result;
+    if (lm.content != NULL && rm.content != NULL){
+        if (lm.n_rows == rm.n_rows && lm.n_cols == rm.n_cols){
+            result = matrix_alloc(lm.n_rows, rm.n_cols);
+            apply_binary_pp(bin_op, lm.content, rm.content, result.content, lm.n_cols * lm.n_rows);
         }
-        enif_consume_timeslice(env, a.n_cols*a.n_rows / 100);
-        return matrix_to_erl(env, d);
+        else return enif_make_badarg(env);
+    } else if (lm.content == NULL && rm.content== NULL) {
+        result = matrix_alloc(1,1);
+        apply_binary_pp(bin_op, &ld, &rd, result.content, 1);
+    } else if (rm.content != NULL) {
+        result = matrix_alloc(rm.n_rows, rm.n_cols);
+        apply_binary_vp(bin_op, ld, rm.content, result.content, result.n_rows * result.n_cols);
     }
-    else
-    if(enif_get(env, argv, "mm", &a, &b)
-            && a.n_rows*a.n_cols == b.n_rows*b.n_cols){
-
-        Matrix d = matrix_alloc(a.n_rows, a.n_cols);
-
-        for(int i = 0; i < a.n_rows*a.n_cols; i++){
-            d.content[i] = a.content[i] - b.content[i];
-        }
-        enif_consume_timeslice(env, a.n_cols*a.n_rows / 100);
-        return matrix_to_erl(env, d);
-    }
-
-    return enif_make_badarg(env);
-}
-
-
-//Either element-wise division, or division of a matrix by a number.
-ERL_NIF_TERM nif_divide(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]){
-
-    Matrix a,b;
-    double c;
-
-    if(enif_get(env, argv, "mn", &a, &c)){
-
-        if(c!=0.0){
-            Matrix d = matrix_alloc(a.n_rows, a.n_cols);
-
-            for(int i = 0; i<a.n_cols*a.n_rows; i++){
-                d.content[i] = a.content[i] / c;
-            }
-            enif_consume_timeslice(env, a.n_cols*a.n_rows / 100);
-            return matrix_to_erl(env, d);
-        }
-    }
-    else if(enif_get(env, argv, "mm", &a, &b)
-            && a.n_rows*a.n_cols == b.n_rows*b.n_cols){
-
-        Matrix d = matrix_alloc(a.n_rows, a.n_cols);
-
-        for(int i = 0; i < a.n_rows*a.n_cols; i++){
-            if(b.content[i] == 0.0){
-                return enif_make_badarg(env);
-            }
-            else{
-                d.content[i] = a.content[i] / b.content[i];
-            }
-        }
-        enif_consume_timeslice(env, a.n_cols*a.n_rows / 100);
-        return matrix_to_erl(env, d);
+    else if (lm.content != NULL) {
+        result = matrix_alloc(lm.n_rows, lm.n_cols);
+        apply_binary_pv(bin_op, lm.content, rd, result.content, result.n_rows * result.n_cols);
     }
 
-    return enif_make_badarg(env);
+    enif_consume_timeslice(env, result.n_cols * result.n_rows / 100);
+    return matrix_to_erl(env, result);
 }
 
 
@@ -748,7 +710,7 @@ ERL_NIF_TERM nif_dgemv(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]){
 
 
 
-//Arguments: double alpha, matrix A, matrix B, double beta, matrix C
+//Arguments: double alpha, matrix A, matrix B, double beta, matrix ld
 ERL_NIF_TERM nif_dgemm(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]){
     Matrix A, B;
 
@@ -785,10 +747,7 @@ ErlNifFunc nif_funcs[] = {
     {"col", 2, nif_col},
     {"zeros", 2, nif_zeros},
     {"eye", 1, nif_eye},
-    {"mult", 2, nif_mult},
-    {"add",  2, nif_add},
-    {"sub",  2, nif_sub},
-    {"divide", 2, nif_divide},
+    {"element_wise", 3, nif_element_wise},
     {"transpose", 1, nif_transpose},
     {"inv", 1, nif_inv},
 
@@ -798,4 +757,4 @@ ErlNifFunc nif_funcs[] = {
     {"dot", 2, nif_dgemm}
 };
 
-ERL_NIF_INIT(numerl, nif_funcs, load, NULL, upgrade, NULL)
+ERL_NIF_INIT(numerl_nif, nif_funcs, load, NULL, upgrade, NULL)
