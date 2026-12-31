@@ -43,10 +43,10 @@ init() ->
         {error, {reload, _}} ->
             %% Already loaded during code reload
             ok;
-        {error, _} = Err ->
+        {error, _} ->
             persistent_term:put(?NIF_ENABLED, false),
             persistent_term:put(?NIF_LOADED, false),
-            Err
+            ok
     end.
 
 -spec enable_nif() -> ok | {error, nif_not_loaded}.
