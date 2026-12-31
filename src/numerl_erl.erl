@@ -97,7 +97,7 @@ Returns as a matrix, the N'th column (1-based) of a matrix.
 """.
 -spec col(pos_integer(), m()) -> m().
 col(N, #matrix{n_cols = NCols, n_rows = NRows, bin = Binary}) when N > 0, N =< NCols ->
-    ColOffset = (NCols - 1) * 8,
+    ColOffset = (N - 1) * 8,
     RowBytes = NCols * 8,
     ColBinary = << <<(binary:part(Binary, RowIdx * RowBytes + ColOffset, 8))/binary>> || RowIdx <- lists:seq(0, NRows - 1) >>,
     #matrix{n_cols = 1, n_rows = NRows, bin = ColBinary};
