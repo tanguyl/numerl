@@ -1,4 +1,4 @@
-#define STATIC_ERLANG_NIF 1
+#define STATIC_ERLANG_NIF_LIBNAME numerl
 
 #include <erl_nif.h>
 
@@ -578,6 +578,8 @@ ERL_NIF_TERM nif_inv(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]){
     if(!enif_get_matrix(env, argv[0], &a))
         return enif_make_badarg(env);
 
+    if (a.n_rows != a.n_cols) return enif_make_badarg(env);
+
     Matrix inv = matrix_dup(a);
 
     int N = a.n_rows;
@@ -745,4 +747,4 @@ ErlNifFunc nif_funcs[] = {
     {"dot", 2, nif_dgemm}
 };
 
-ERL_NIF_INIT(numerl, nif_funcs, load, NULL, upgrade, NULL)
+ERL_NIF_INIT(numerl_nif, nif_funcs, load, NULL, upgrade, NULL)

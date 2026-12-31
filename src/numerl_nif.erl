@@ -24,18 +24,10 @@
 
 -spec init() -> ok | {error, term()}.
 init() ->
-    Dir = case code:priv_dir(numerl) of
-        {error, bad_name} ->
-            filename:join(
-                filename:dirname(
-                    filename:dirname(code:which(?MODULE))),
-                "priv"
-            );
-        D ->
-            D
-    end,
-    SoName = filename:join(Dir, "numerl_nif"),
-    erlang:load_nif(SoName, 0).
+    LibBaseName = "numerl_nif",
+    PrivDir = code:priv_dir(numerl),
+    Lib = filename:join([PrivDir, LibBaseName]),
+    erlang:load_nif(Lib, {1.1}).
 
 matrix(A) ->
     io:format("Nif called but not loaded - calling Erlang implementation~n"),
